@@ -1,1 +1,1 @@
-{"type":"module","private":true,"scripts":{"test":"node --test tests/routine.test.js tests/calendar.test.js tests/mail.test.js tests/health.test.js"},"devDependencies":{"ical.js":"2.2.1","postal-mime":"4.3.0"}}
+{"type":"module","private":true,"scripts":{"test":"node --test tests/routine.test.js tests/calendar.test.js tests/mail.test.js tests/health.test.js tests/phone.test.js"},"devDependencies":{"ical.js":"2.2.1","postal-mime":"4.3.0"}}
