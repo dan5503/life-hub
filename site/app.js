@@ -1,5 +1,5 @@
 import {suggestToday,buildWorkout,getSplit,roundOf,liftHistory} from './routine.js';
-import {openDb,sb,callHub,HUB_URL} from './store.js';
+import {openDb,sb,callHub,callMail,HUB_URL} from './store.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -62,8 +62,12 @@ let toastTimer;
 const toast=(text,undo,label='Undo')=>{
   const [s,b]=$('toast').children;s.textContent=text;b.hidden=!undo;b.textContent=label;
   b.onclick=()=>{$('toast').hidden=true;undo().catch(failed)};
+  const host=document.querySelector('dialog[open]')||document.body; // an open sheet covers everything outside it, so show the message inside it
+  if($('toast').parentNode!==host)host.append($('toast'));
   $('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,undo?8000:4500);
 };
+
+document.addEventListener('close',()=>document.body.append($('toast')),true);
 
 /* ---------- quick add: finds a day and a time in plain words ---------- */
 const WEEK=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
@@ -303,6 +307,11 @@ const readWorkouts=text=>text.split('\n').map(l=>{
   return okDay(p[0])&&p[2]?{type:p[2],date:p[0],time:/^\d\d:\d\d$/.test(p[1])?p[1]:'',minutes:Math.round(parseFloat(p[3])||0),distance:p[4]||'',effort:'',note:'',source:'watch',created:Date.now()}:null}).filter(Boolean);
 $('form').onsubmit=async e=>{
   e.preventDefault();if(!sheet)return;
+  if(sheet.kind==='settings'){ // nothing here is saved as a form, above all not a password: Enter presses the button beside the field
+    const act={calName:'calAdd',calUrl:'calAdd',mailAddr:'mailAdd',mailPass:'mailAdd'}[document.activeElement?.name];
+    if(act)$('form').querySelector(`[data-act=${act}]`).click();
+    return;
+  }
   const now=sheet,{kind,id,orig}=now,s=SHEETS[kind],v=values(),btn=$('save');
   if(s.any&&!s.any.some(k=>v[k].trim())){complain('Write something first.');return}
   if(s.need&&!v[s.need].trim()){complain('Fill in "'+$('f-'+s.need).closest('label').firstChild.textContent+'" first.');return}
@@ -681,7 +690,24 @@ const drawNudge=()=>{
 };
 
 /* ---------- settings ---------- */
-const openSettings=()=>{openSheet('settings');$('save').hidden=true;$('cancel').textContent='Close'};
+const openSettings=()=>{
+  openSheet('settings');$('save').hidden=true;$('cancel').textContent='Close';
+  callMail('list').then(r=>drawMail(r.accounts),()=>drawMail(null));
+};
+const mailState=a=>a.error==='password'?'<span class="warn">Needs a new app password. Add this address again below with a new one.</span>'
+  :a.error==='connection'?"Couldn't connect last time. It tries again by itself."
+  :!a.ok_at?'Added. The first check starts within a few minutes.'
+  :'Last checked '+esc(new Date(a.ok_at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+(a.backlog>0?'. Older mail is still loading.':'');
+const drawMail=list=>{
+  const el=$('mailList');if(!el)return;
+  el.innerHTML=!list?'<p class="soft">Couldn\'t load your email accounts. Close Settings and open it again.</p>'
+    :list.map(a=>`<div class="row between mailrow"><span><b>${esc(a.email)}</b><br><small class="soft">${mailState(a)}</small></span><button type="button" class="plain" data-act="mailDrop" data-id="${esc(a.id)}" aria-label="Remove ${esc(a.email)}">Remove</button></div>`).join('');
+};
+const MAIL_HELP=`<details class="help"><summary>How to get an app password</summary><ul>
+  <li><b>Gmail:</b> <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">open Google app passwords</a>. 2-Step Verification has to be on first.</li>
+  <li><b>iCloud:</b> <a href="https://account.apple.com" target="_blank" rel="noopener">sign in to your Apple Account</a>, then App-Specific Passwords.</li>
+  <li><b>Yahoo:</b> <a href="https://login.yahoo.com/account/security" target="_blank" rel="noopener">open Yahoo security</a>, then create an app password.</li>
+  <li><b>Outlook:</b> Microsoft no longer allows this kind of sign-in. <a href="https://support.microsoft.com/en-us/outlook/turn-on-or-off-automatic-forwarding-in-outlook-com" target="_blank" rel="noopener">Turn on forwarding</a> to one of the other three.</li></ul></details>`;
 SHEETS.settings={title:'Settings',html:()=>{
   const s=pushState();
   return`<div><b>Alerts on this device</b><p class="soft" style="margin:4px 0 10px">${{on:'On. Tasks alert at their time, events 30 minutes before, and things with no time at 9 AM.',off:'Off.',install:INSTALL,none:"This browser can't show alerts.",blocked:"Blocked. Allow notifications for Life Hub in this device's settings, then come back."}[s]}</p>
@@ -690,6 +716,9 @@ SHEETS.settings={title:'Settings',html:()=>{
   <div><b>See your calendar in the hub</b><p class="soft" style="margin:4px 0 10px">Paste a private calendar address and its events show up on Today and Plan. In Google Calendar on a computer: Settings, your calendar, Secret address in iCal format. In iPhone Calendar: turn on Public Calendar for it, then Share Link, which lets anyone with that link see it.</p>
     ${(find('settings','calendars')?.list||[]).map((c,i)=>`<div class="row between"><span>${esc(c.name)}</span><button type="button" class="plain" data-act="calDrop" data-i="${i}">Remove</button></div>`).join('')}
     ${field('calName','Name','','placeholder="Family" autocomplete="off"')}<div style="height:10px"></div>${field('calUrl','Calendar address','','inputmode="url" autocomplete="off" autocapitalize="off"')}<div class="row" style="margin-top:10px"><button type="button" class="plain" data-act="calAdd">Add this calendar</button></div></div>
+  <div><b>Your email</b><p class="soft" style="margin:4px 0 10px">Lets the hub find dates and to-dos in your personal Gmail, iCloud or Yahoo. It is read only. Claude reads the messages, and their text is deleted after 14 days.</p>
+    <div id="mailList"><p class="soft">Loading…</p></div>
+    ${field('mailAddr','Email address','','type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"')}<div style="height:10px"></div>${field('mailPass','App password','','type="password" autocomplete="off"')}<p class="soft" style="margin:6px 0 0">Use an app password made just for this, never your normal password.</p>${MAIL_HELP}<div class="row" style="margin-top:10px"><button type="button" class="plain" data-act="mailAdd">Connect this email</button></div></div>
   <div><b>Bring things over</b><p class="soft" style="margin:4px 0 10px">Choose the file saved from the first hub. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>
   <div><b>Account</b><p class="soft" style="margin:4px 0 10px">Signed in as ${esc(me?.email)}</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div></div>`}};
 const ACTS={
@@ -720,6 +749,17 @@ const ACTS={
     openSettings();toast('Added. Its events are on Today and Plan.');
   },
   calDrop:async b=>{const list=find('settings','calendars').list;await put('settings','calendars',{list:list.filter((_,i)=>i!==+b.dataset.i)});openSettings();toast('Removed')},
+  mailAdd:async b=>{
+    const v=values(),email=v.mailAddr.trim(),password=v.mailPass;
+    if(!email||!password.trim())throw new Error('Fill in the email address and the app password.');
+    const box=$('f-mailPass');box.value='';b.textContent='Signing in…'; // never kept on the device, whether it works or not
+    try{const r=await callMail('add',{email,password});if(box.isConnected)$('f-mailAddr').value='';drawMail(r.accounts);toast('Connected. Mail starts loading in a few minutes.')}
+    finally{b.textContent='Connect this email'}
+  },
+  mailDrop:async b=>{
+    if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again to remove';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Remove'}},5000);return}
+    const r=await callMail('remove',{id:b.dataset.id});drawMail(r.accounts);toast('Removed, along with its password and saved mail.');
+  },
   copyFeed:async b=>{await navigator.clipboard.writeText(b.dataset.url);toast('Copied')},
   importFile:async()=>{const f=$('file');f.onchange=()=>f.files[0]&&importFile(f.files[0]);f.click()},
   out:async()=>{await alertsOff().catch(()=>{});localStorage.removeItem('lifehub-lift');await sb.auth.signOut({scope:'local'});location.reload()}

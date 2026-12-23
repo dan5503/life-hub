@@ -3,16 +3,18 @@ export const HUB_URL='https://nsztlfsgtiasgaayxrrq.supabase.co';
 const HUB_KEY='sb_publishable_80uYsT3xJ5Z0CDU2IEewsg_11PCKNcx';
 export const sb=supabase.createClient(HUB_URL,HUB_KEY,{auth:{storageKey:'lifehub-auth',detectSessionInUrl:false}});
 
-/** Ask the hub's server function to do something. Throws an Error with words fit to show. */
-export const callHub=async(action,more={})=>{
+/** Ask one of the hub's server functions to do something. Throws an Error with words fit to show. */
+const call=async(name,action,more={})=>{
   const {data:{session}}=await sb.auth.getSession();
   let r;
-  try{r=await fetch(HUB_URL+'/functions/v1/hub',{method:'POST',headers:{'Content-Type':'application/json',apikey:HUB_KEY,...(session?{Authorization:'Bearer '+session.access_token}:{})},body:JSON.stringify({action,...more})})}
+  try{r=await fetch(HUB_URL+'/functions/v1/'+name,{method:'POST',headers:{'Content-Type':'application/json',apikey:HUB_KEY,...(session?{Authorization:'Bearer '+session.access_token}:{})},body:JSON.stringify({action,...more})})}
   catch{throw new Error("Can't reach the hub. Check your connection.")}
   const out=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(out.error||'Something went wrong. Try again.');
   return out;
 };
+export const callHub=(action,more)=>call('hub',action,more);
+export const callMail=(action,more)=>call('mail',action,more);
 
 const PAGE=1000;
 /** Everything saved, kept in memory and refreshed whenever the app comes back into view. */
