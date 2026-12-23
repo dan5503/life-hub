@@ -114,7 +114,7 @@ const itemRow=(x,bare)=>{
   if(x.cal)return`<li><span class="tick cal" aria-hidden="true"><i></i></span><span class="open"><b>${esc(x.title)}</b><small>${esc([bare?fmtTime(x.time):when(x),x.note,x.cal].filter(Boolean).join(' · '))}</small></span></li>`;
   const late=x.kind!=='event'&&!x.done&&x.date&&x.date<today();
   const w=bare&&!late?fmtTime(x.time):when(x);
-  const meta=[x.kind==='event'?'Event':'',x.repeat?'Repeats '+x.repeat:'',FROM[x.source]||''].filter(Boolean).join(' · ');
+  const meta=[dayOf(today()).focus===x.id&&!x.done?'Matters most':'',x.kind==='event'?'Event':'',x.repeat?'Repeats '+x.repeat:'',FROM[x.source]||''].filter(Boolean).join(' · ');
   return`<li class="${x.done?'done':''}"><button class="tick ${x.kind==='event'?'ev':''}" role="checkbox" aria-checked="${!!x.done}" aria-label="Done: ${esc(x.title)}" data-done="${esc(x.id)}"><i></i></button>
   <button class="open" data-edit="items" data-id="${esc(x.id)}"><b>${esc(x.title)}</b><small>${late?'<span class="late">Still open from '+esc(w)+'</span>':esc(w)}${w&&meta?' · ':''}${esc(meta)}</small></button></li>`;
 };
@@ -150,7 +150,7 @@ const drawReset=()=>{ // one of your own calming things, a different one each da
   $('resetText').textContent=own.length?own[n%own.length].text:'In for four, out for six.';
 };
 const drawToday=()=>{
-  drawSky();drawTiles();drawTraining();
+  drawSky();drawTiles();drawTraining();drawCheckin();
   const t=today(),open=withCal().filter(x=>!x.done&&!isPast(x)&&x.date).sort(byWhen);
   const needs=open.filter(x=>x.date<t);
   $('needs').hidden=!needs.length;$('needsList').innerHTML=list(needs.map(x=>itemRow(x)));
@@ -234,7 +234,7 @@ const drawCare=()=>{
   $('care').hidden=!careOpen;
   $('care').innerHTML=careOpen?`<div class="row" style="margin-top:12px"><button class="primary" data-new="care">New session note</button>${data.care.length?'<button class="plain" id="careCopy">Save a copy</button>':''}</div><div class="cards">`+[...data.care].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>noteCard('care',{id:x.id,body:[x.body,x.takeaway&&'Taking away: '+x.takeaway,x.next&&'Next time: '+x.next].filter(Boolean).join('\n')},fmtDay(x.date),'')).join('')+'</div>':'';
 };
-const DRAW={settings:()=>{loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawMove();drawTiles();drawTraining();drawRoutine();drawBack()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:()=>{drawDay();drawBack()}};
+const DRAW={settings:()=>{loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawMove();drawTiles();drawTraining();drawRoutine();drawBack()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:()=>{drawDay();drawBack();drawToday()}};
 const render=name=>DRAW[name]();
 const renderAll=()=>NAMES.forEach(n=>n==='settings'||render(n));
 
@@ -349,8 +349,8 @@ $('backup').onclick=()=>{
 
 /* ---------- breathing ---------- */
 let breath=0;
-const stopBreath=()=>{clearTimeout(breath);breath=0;$('orb').className='';$('orbText').textContent='Ready';$('breatheBtn').textContent='Start breathing'};
-const breathe=inward=>{$('orb').className=inward?'in':'out';$('orbText').textContent=inward?'Breathe in':'Breathe out';breath=setTimeout(()=>breathe(!inward),inward?4000:6000)};
+const stopBreath=()=>{clearTimeout(breath);breath=0;$('orb').className='orb';$('orbText').textContent='Ready';$('breatheBtn').textContent='Start breathing'};
+const breathe=inward=>{$('orb').className='orb '+(inward?'in':'out');$('orbText').textContent=inward?'Breathe in':'Breathe out';breath=setTimeout(()=>breathe(!inward),inward?4000:6000)};
 $('breatheBtn').onclick=()=>{if(breath)return stopBreath();$('breatheBtn').textContent='Stop';breathe(true)};
 
 /* ---------- taps ---------- */
@@ -388,7 +388,7 @@ document.addEventListener('click',async e=>{
 });
 $('search').addEventListener('input',drawNotes);
 let seen=today();
-setInterval(()=>{if(today()!==seen){seen=today();renderAll()}else drawSky()},60000);
+setInterval(()=>{if(today()!==seen){seen=today();renderAll()}else{drawSky();drawCheckin()}},60000);
 
 /* ---------- workout routine ---------- */
 let ROUTINE=null;
@@ -534,6 +534,66 @@ $('form').addEventListener('input',e=>{
   keepDraft();
 });
 
+/* ---------- rough moment ---------- */
+let roughTimer=0,roughList=[];
+const roughEnd=()=>{clearTimeout(roughTimer);if($('rough').open)$('rough').close();$('roughBody').innerHTML=''};
+const roughNext=()=>{
+  clearTimeout(roughTimer);
+  if(!roughList.length)roughList=(data.calm.length?data.calm.map(x=>x.text):[...IDEAS]).map(t=>[Math.random(),t]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  $('roughBody').innerHTML=`<p class="soft">One thing that can help</p><h2>${esc(roughList.shift())}</h2><div class="row" style="justify-content:center"><button class="primary" data-act="roughDo">I'll do this</button><button class="plain" data-act="roughNext">Show me another</button></div>`;
+};
+const roughStart=()=>{
+  if(breath)stopBreath();roughList=[];
+  $('roughBody').innerHTML='<div class="orb" id="roughOrb"><span></span></div><p>In for 4, out for 6. Just follow along.</p><button class="plain" data-act="roughNext">I\'m ready for the next step</button>';
+  $('rough').showModal();
+  let half=0;const step=()=>{ // six slow breaths, a minute in all
+    if(half===12)return roughNext();
+    const inward=half++%2===0,o=$('roughOrb');o.className='orb '+(inward?'in':'out');o.firstChild.textContent=inward?'Breathe in':'Breathe out';
+    roughTimer=setTimeout(step,inward?4000:6000);
+  };
+  requestAnimationFrame(()=>requestAnimationFrame(()=>$('roughOrb')&&step()));
+};
+$('rough').addEventListener('close',()=>clearTimeout(roughTimer));
+
+/* ---------- morning and evening check-ins, and resetting the day ---------- */
+const openToday=()=>data.items.filter(x=>x.kind!=='event'&&!x.done&&x.date&&x.date<=today()).sort(byWhen);
+const partNow=()=>{const h=new Date().getHours();return h>=5&&h<12?'am':h>=18?'pm':''};
+const drawCheckin=()=>{
+  const part=partNow(),el=$('checkin');
+  el.hidden=!ready.days||!ready.items||!part||!!dayOf(today())[part+'Done'];
+  if(!el.hidden)el.innerHTML=`<p style="flex:1 1 180px"><b>${part==='am'?'Start the day':'Wind down'}</b><br><span class="soft">${part==='am'?"See what's on and pick the one thing that matters most.":'How the day felt, and move what can wait.'}</span></p><div class="row"><button class="plain" data-act="checkin">Take a minute</button><button data-act="skipCheckin" class="soft">Skip</button></div>`;
+};
+const oneThing=(tasks,chosen)=>tasks.length?`<fieldset><legend>What matters most?</legend>${tasks.map(x=>`<label class="opt"><input type="radio" class="box" name="one" value="${esc(x.id)}" ${x.id===chosen?'checked':''}><span>${esc(x.title)}${x.time?' <small>'+esc(fmtTime(x.time))+'</small>':''}</span></label>`).join('')}</fieldset>`:'';
+const movable=(tasks,legend)=>tasks.length?`<fieldset><legend>${legend}</legend>${tasks.map(x=>`<label class="opt"><input type="checkbox" class="box" name="mv-${esc(x.id)}" value="1" ${x.time?'':'checked'}><span>${esc(x.title)}${x.time?' <small>'+esc(fmtTime(x.time))+'</small>':''}</span></label>`).join('')}</fieldset>`:'';
+// Moves the ticked tasks to tomorrow and hands back a way to undo it.
+const moveOn=async(v,keep)=>{
+  const list=openToday().filter(x=>v['mv-'+x.id]&&x.id!==keep),old=list.map(x=>[x.id,strip(x)]);
+  for(const x of list)await put('items',x.id,{...strip(x),date:shift(today(),1)});
+  return{n:list.length,undo:async()=>{for(const[id,body]of old)await put('items',id,body)}};
+};
+const once=()=>openToday().filter(x=>!x.repeat); // repeating things keep their own days
+SHEETS.am={title:'Start the day',html:()=>{
+  const tasks=openToday(),events=withCal().filter(x=>x.kind==='event'&&!x.done&&x.date===today()).sort(byWhen),d=dayOf(today());
+  return(events.length?`<div><b style="font-size:14px">On today</b>${events.map(x=>`<p>${esc([fmtTime(x.time),x.title].filter(Boolean).join('  '))}</p>`).join('')}</div>`:'')+oneThing(tasks,d.focus)+field('morning',tasks.length?'Or something else':'One thing that matters today',tasks.some(x=>x.title===d.morning)?'':d.morning,'autocomplete="off"')},
+  save:async v=>{
+    const own=v.morning.trim(),x=!own&&v.one&&find('items',v.one);
+    saveDay(today(),{amDone:true,focus:x?x.id:'',...(own||x?{morning:own||x.title}:{})});drawDay();drawToday();toast('Have a good one.');
+  }};
+SHEETS.pm={title:'Wind down',html:()=>{const d=dayOf(today());return`<fieldset><legend>How did the day feel?</legend><div class="moods">${MOODS.map((m,i)=>`<label>${m}<input type="radio" name="mood" value="${i+1}" ${d.mood===i+1?'checked':''}></label>`).join('')}</div></fieldset>`
+    +field('line','One line about today, if you like',d.line,'autocomplete="off"')+movable(once(),'Move these to tomorrow')},
+  save:async v=>{
+    const m=await moveOn(v);
+    saveDay(today(),{pmDone:true,...(v.mood?{mood:+v.mood}:{}),line:v.line});drawDay();
+    m.n?toast(`Saved. Moved ${m.n} to tomorrow.`,m.undo):toast('Saved. Rest well.');
+  }};
+SHEETS.reset={title:'Reset my day',html:()=>oneThing(openToday(),dayOf(today()).focus)+movable(once(),'Move to tomorrow')+'<p class="soft">What you pick as most important stays on today, even if it is ticked below it. Events stay where they are.</p>',
+  save:async v=>{
+    const m=await moveOn(v,v.one),x=v.one&&find('items',v.one),before=dayOf(today()),was={focus:before.focus||'',morning:before.morning||''};
+    if(x)saveDay(today(),{focus:x.id,morning:x.title});
+    drawDay();drawToday();
+    toast(x?`Just this one now: ${x.title}`:`Moved ${m.n} to tomorrow`,async()=>{await m.undo();if(x){saveDay(today(),was);drawDay()}});
+  }};
+
 /* ---------- before and after a session ---------- */
 const lastCare=()=>[...data.care].sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.created||0)-(a.created||0))[0];
 let prepFor=null;
@@ -633,6 +693,11 @@ SHEETS.settings={title:'Settings',html:()=>{
   <div><b>Bring things over</b><p class="soft" style="margin:4px 0 10px">Choose the file saved from the first hub. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>
   <div><b>Account</b><p class="soft" style="margin:4px 0 10px">Signed in as ${esc(me?.email)}</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div></div>`}};
 const ACTS={
+  rough:roughStart,roughNext,roughEnd,
+  roughDo:()=>{$('roughBody').innerHTML='<h2>Good. Take your time.</h2><button class="primary" data-act="roughEnd">Done</button>'},
+  checkin:()=>openSheet(partNow()||'pm'),
+  skipCheckin:()=>{saveDay(today(),{[(partNow()||'pm')+'Done']:true});drawCheckin()},
+  reset:()=>{if(!ready.items||!ready.days)throw new Error('Still loading. Try again in a moment.');openToday().length?openSheet('reset'):toast('Nothing left to move. Today is clear.')},
   prep:()=>{if(JSON.stringify(values())!==was)throw new Error('Save your changes first.');closeSheet();openPrep()},
   backBy:b=>{backBy=b.dataset.by;backOff=0;drawBack()},
   backGo:b=>{backOff=Math.max(0,backOff+ +b.dataset.n);drawBack()},

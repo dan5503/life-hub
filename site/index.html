@@ -41,6 +41,8 @@
   </div>
   <div id="tiles"></div>
   <form id="quick"><input id="quickText" autocomplete="off" enterkeyhint="done" aria-label="Add anything" placeholder="Call dentist tomorrow 3pm"><button class="primary">Add</button></form>
+  <div id="easy"><button class="plain" data-act="rough">Rough moment</button><button class="plain" data-act="reset">Reset my day</button></div>
+  <section id="checkin" class="card row between" style="margin-top:14px" hidden></section>
   <section id="nudge" class="card row between" style="margin-top:14px" hidden></section>
   <section id="needs" hidden><h2>Needs you now</h2><div id="needsList"></div></section>
   <div class="cols">
@@ -80,9 +82,9 @@
 </main></section>
 
 <section id="t-calm" hidden><main>
-  <h1 class="top">Calm</h1>
+  <div class="row between top"><h1>Calm</h1><button class="primary" data-act="rough">Rough moment</button></div>
   <div class="cols"><div>
-  <div id="breathe"><div id="orb"><span id="orbText">Ready</span></div><p id="breatheHelp">In for 4, out for 6. Stop whenever you like.</p><button id="breatheBtn" class="primary">Start breathing</button></div></div>
+  <div id="breathe"><div id="orb" class="orb"><span id="orbText">Ready</span></div><p id="breatheHelp">In for 4, out for 6. Stop whenever you like.</p><button id="breatheBtn" class="primary">Start breathing</button></div></div>
   <div class="side">
   <div class="row between"><h2>What helps me</h2><button class="plain" data-new="calm" style="margin:20px 0 10px">Add</button></div>
   <div id="calm"></div>
@@ -98,6 +100,7 @@
 <dialog id="adder" aria-labelledby="adderTitle"><div><h2 id="adderTitle">Add to your hub</h2><button data-new="items">A task or reminder</button><button data-new="items" data-kind="event">An event</button><button data-new="notes">A note</button><button data-new="workouts">A workout</button><button data-new="calm">Something that calms me</button><button class="quiet" id="adderClose">Not now</button></div></dialog>
 <dialog id="sheet" aria-labelledby="sheetTitle"><form id="form" novalidate></form></dialog>
 </div>
+<dialog id="rough" aria-labelledby="roughTitle"><div><div class="row between"><b id="roughTitle">Rough moment</b><button class="plain" data-act="roughEnd">Close</button></div><div id="roughBody" aria-live="polite"></div><p class="soft" style="text-align:center">If you ever feel unsafe or in crisis, <a href="tel:988">call</a> or <a href="sms:988">text 988</a> in the US, any hour.</p></div></dialog>
 <div id="toast" role="status" hidden><span></span><button hidden>Undo</button></div>
 </body>
 </html>
