@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Life Hub</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data:;connect-src 'self' https://nsztlfsgtiasgaayxrrq.supabase.co;manifest-src 'self';worker-src 'self';base-uri 'none';form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-title" content="Life Hub">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="stylesheet" href="app.css">
+<script src="vendor/supabase.js" defer></script>
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<p id="status" role="status" hidden></p>
+<main id="gate" hidden></main>
+<div id="app" hidden>
+
+<header id="top"><div id="brand"><i></i>Life Hub</div><nav id="tabs" aria-label="Sections"></nav></header>
+
+<section id="t-today">
+  <main>
+  <div id="sky">
+    <h1 id="hello">Hello</h1><p id="date"></p><p id="next"></p>
+    <svg viewBox="0 0 400 150" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Where you are in the day, from 6 AM to 10 PM">
+      <g class="stars" fill="#fff"><circle cx="150" cy="44" r=".9"/><circle cx="196" cy="62" r=".7"/><circle cx="236" cy="38" r="1"/><circle cx="282" cy="58" r=".8"/><circle cx="318" cy="34" r="1"/><circle cx="352" cy="66" r=".8"/><circle cx="378" cy="42" r=".9"/><circle cx="96" cy="70" r=".8"/></g>
+      <path d="M20 122Q200 0 380 122" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1" stroke-dasharray="2 5"/>
+      <g id="dots"></g><circle id="sun" r="9"/>
+      <path fill="#56627a" d="M0 147 44 100l10 5 34-31 25 24 17-10 41 36 38-24 22 12 47-42 30 28 18-10 44 34 30-14V150H0Z"/>
+      <path fill="#fff" fill-opacity=".55" d="m88 74 25 24-11-4-9 6-8-9-9 1ZM278 70l30 28-12-3-9 5-9-9-11 3Z"/>
+      <path fill="#2c3547" d="M0 149 36 128l18 2 46-28 32 22 26-12 40 24 52-30 34 20 28-14 40 22 48-20V150H0Z"/>
+      <path fill="#171a21" d="M0 150q50-13 100-13t100 0 100-2 100 0V150H0Z"/>
+    </svg>
+  </div>
+  <div id="tiles"></div>
+  <form id="quick"><input id="quickText" autocomplete="off" enterkeyhint="done" aria-label="Add anything" placeholder="Call dentist tomorrow 3pm"><button class="primary">Add</button></form>
+  <section id="nudge" class="card row between" style="margin-top:14px" hidden></section>
+  <section id="needs" hidden><h2>Needs you now</h2><div id="needsList"></div></section>
+  <div class="cols">
+    <div><h2>Today</h2><div id="plate"></div></div>
+    <div class="side"><h2>How are you doing?</h2><div id="mood" class="chips"></div><div id="pace" class="pace"></div></div>
+    <div><div class="head"><h2>Coming up</h2><button data-tab="plan">See all</button></div><div id="soon"></div></div>
+  </div>
+  <div class="pair">
+    <div><div class="head"><h2>Training this week</h2><button data-tab="move">See all</button></div><div class="card"><div id="week" class="week"></div><p id="weekText" class="soft"></p><div id="trainToday"></div></div></div>
+    <div><div class="head"><h2>Take a breath</h2><button data-tab="calm">See all</button></div><div class="card"><p id="resetText"></p><button class="plain" id="resetBtn">Start breathing</button></div></div>
+  </div>
+  <p style="margin-top:28px"><button class="plain" data-new="settings">Settings</button></p>
+  </main>
+</section>
+
+<section id="t-plan" hidden><main>
+  <div class="row between top"><h1>Plan</h1><button class="primary" data-new="items">New item</button></div>
+  <div class="chips" id="planTabs" style="margin-top:18px"></div><div id="plan"></div>
+</main></section>
+
+<section id="t-notes" hidden><main>
+  <div class="row between top"><h1>Notes</h1><button class="primary" data-new="notes">New note</button></div>
+  <input id="search" type="search" aria-label="Search notes and tasks" placeholder="Search notes and tasks" style="margin-top:18px">
+  <div id="notes"></div>
+  <details><summary>Keep a copy</summary><p class="soft">Saves your tasks, notes and workouts as one text file. Counseling notes are left out, and have their own button in Calm.</p><button class="plain" id="backup" style="margin-top:10px">Save a copy</button></details>
+</main></section>
+
+<section id="t-move" hidden><main>
+  <div class="row between top"><h1>Move</h1><button class="primary" data-new="workouts">Log workout</button></div>
+  <div id="routine"></div>
+  <div class="cols"><div><div class="figs" id="figs"></div><div id="month"></div></div>
+  <div class="side"><h2>Workout log</h2><div id="workouts"></div></div>
+  <div><h2>Bring in Apple Watch workouts</h2>
+  <p class="soft">This app can't read your Watch by itself. The Claude app on your iPhone can read Apple Health on paid US plans, so ask it there, then paste its answer here.</p>
+  <div class="row" style="margin-top:12px"><button class="plain" id="copyAsk">Copy the question</button><button class="plain" data-new="import">Paste the answer</button></div></div></div>
+</main></section>
+
+<section id="t-calm" hidden><main>
+  <h1 class="top">Calm</h1>
+  <div class="cols"><div>
+  <div id="breathe"><div id="orb"><span id="orbText">Ready</span></div><p id="breatheHelp">In for 4, out for 6. Stop whenever you like.</p><button id="breatheBtn" class="primary">Start breathing</button></div></div>
+  <div class="side">
+  <div class="row between"><h2>What helps me</h2><button class="plain" data-new="calm" style="margin:20px 0 10px">Add</button></div>
+  <div id="calm"></div>
+  <div id="ideas"></div>
+  <div class="row between"><h2>Counseling notes</h2><button class="plain" id="careToggle" style="margin:22px 0 10px" aria-expanded="false">Show</button></div>
+  <p class="soft" id="careHint"></p>
+  <div id="care" hidden></div>
+  <p class="soft" style="margin-top:32px">If you ever feel unsafe or in crisis, call or text 988 in the US, any hour.</p>
+  </div></div>
+</main></section>
+
+<dialog id="adder" aria-labelledby="adderTitle"><div><h2 id="adderTitle">Add to your hub</h2><button data-new="items">A task or reminder</button><button data-new="items" data-kind="event">An event</button><button data-new="notes">A note</button><button data-new="workouts">A workout</button><button data-new="calm">Something that calms me</button><button class="quiet" id="adderClose">Not now</button></div></dialog>
+<dialog id="sheet" aria-labelledby="sheetTitle"><form id="form" novalidate></form></dialog>
+</div>
+<div id="toast" role="status" hidden><span></span><button hidden>Undo</button></div>
+</body>
+</html>

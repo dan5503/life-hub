@@ -1,0 +1,2046 @@
+{
+ "version": 1,
+ "updated": "2026-12-23",
+ "weightUnit": "lb",
+ "weekdayNumbers": "0 is Sunday, 6 is Saturday",
+ "profile": {
+  "split": "full-3",
+  "goal": "all-round",
+  "experience": "new",
+  "equipment": "gym",
+  "avoid": []
+ },
+ "guesses": [
+  {
+   "field": "split",
+   "question": "How many days a week can you lift?",
+   "options": [
+    [
+     "full-2",
+     "2"
+    ],
+    [
+     "full-3",
+     "3"
+    ],
+    [
+     "upper-lower-4",
+     "4"
+    ],
+    [
+     "five-day",
+     "5"
+    ]
+   ]
+  },
+  {
+   "field": "goal",
+   "question": "What matters most?",
+   "options": [
+    [
+     "all-round",
+     "A bit of everything"
+    ],
+    [
+     "strength",
+     "Getting stronger"
+    ],
+    [
+     "muscle",
+     "Building muscle"
+    ],
+    [
+     "fitness",
+     "Stamina and energy"
+    ]
+   ]
+  },
+  {
+   "field": "experience",
+   "question": "How steady has your lifting been?",
+   "options": [
+    [
+     "new",
+     "New, or coming back"
+    ],
+    [
+     "regular",
+     "Regular for the last few months"
+    ]
+   ]
+  },
+  {
+   "field": "equipment",
+   "question": "What do you have?",
+   "options": [
+    [
+     "gym",
+     "A gym"
+    ],
+    [
+     "dumbbells",
+     "Dumbbells and a bench"
+    ],
+    [
+     "home",
+     "No weights: bodyweight, a band and a backpack"
+    ]
+   ]
+  },
+  {
+   "field": "avoid",
+   "question": "Anything to go easy on?",
+   "many": true,
+   "options": [
+    [
+     "knee",
+     "Knees"
+    ],
+    [
+     "back",
+     "Lower back"
+    ],
+    [
+     "shoulder",
+     "Shoulders"
+    ]
+   ]
+  }
+ ],
+ "goals": {
+  "all-round": {},
+  "strength": {
+   "mainReps": [
+    4,
+    6
+   ],
+   "mainRestSec": 180
+  },
+  "muscle": {
+   "extraAccessorySets": 1
+  },
+  "fitness": {
+   "extraCardioMinutes": 10
+  }
+ },
+ "phases": {
+  "learn": {
+   "name": "Learn",
+   "weeks": [
+    1
+   ],
+   "maxSets": 2,
+   "extraMainSets": 0,
+   "repsLeft": [
+    3,
+    4
+   ],
+   "say": "Light and tidy. Two sets of everything, and stop with 3 or 4 good reps left."
+  },
+  "build": {
+   "name": "Build",
+   "weeks": [
+    2,
+    3,
+    4
+   ],
+   "extraMainSets": 0,
+   "repsLeft": [
+    2,
+    3
+   ],
+   "say": "Full sets. Stop with 2 or 3 good reps left."
+  },
+  "push": {
+   "name": "Push",
+   "weeks": [
+    5,
+    6,
+    7
+   ],
+   "extraMainSets": 1,
+   "repsLeft": [
+    1,
+    2
+   ],
+   "say": "One more set on the main lifts. Stop with 1 or 2 good reps left."
+  },
+  "easy": {
+   "name": "Easy week",
+   "weeks": [
+    8
+   ],
+   "maxSets": 2,
+   "extraMainSets": 0,
+   "weightFactor": 0.9,
+   "repsLeft": [
+    3,
+    4
+   ],
+   "say": "Two sets, about 10% lighter. Then go back to week 2 with your new weights."
+  }
+ },
+ "repeatFromWeek": 2,
+ "rules": {
+  "maxJump": 0.1,
+  "extraRepsBeforeBigJump": 2,
+  "stallSessions": 2,
+  "stallFactor": 0.9,
+  "comebackAfterDays": 14,
+  "comebackFactor": 0.9
+ },
+ "warmup": [
+  "5 minutes of easy walking or cycling",
+  "One light set of 10 of the first two exercises, at about half the weight"
+ ],
+ "cardioNote": "Brisk walk, bike or anything where you can talk but not sing.",
+ "safety": "Stop if you get chest pain, dizziness, or sharp or worsening pain. Check with a doctor first if you have a heart condition, a recent injury, or have been told to limit exercise.",
+ "sources": [
+  {
+   "title": "ACSM resistance training guidelines, 2026 update",
+   "url": "https://acsm.org/resistance-training-guidelines-update-2026/",
+   "used": "Every major muscle at least twice a week, about 10 weekly sets per muscle for growth, any equipment works"
+  },
+  {
+   "title": "ACSM progression models, 2009",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/19204579/",
+   "used": "8 to 12 reps for newer lifters, add 2 to 10% once you beat the target"
+  },
+  {
+   "title": "CDC adult activity guidelines",
+   "url": "https://www.cdc.gov/physical-activity-basics/guidelines/adults.html",
+   "used": "150 minutes of moderate activity a week and 2 or more strength days"
+  }
+ ],
+ "exercises": {
+  "leg-press": {
+   "name": "Leg press",
+   "equipment": "gym",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 10,
+   "how": "Feet shoulder width, lower until knees are near 90 degrees, press through the whole foot. Keep your lower back on the pad."
+  },
+  "goblet-squat": {
+   "name": "Goblet squat",
+   "equipment": "dumbbells",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "helps": [
+    "core"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Hold one dumbbell at your chest, sit down between your knees, chest up, then stand tall."
+  },
+  "bodyweight-squat": {
+   "name": "Slow bodyweight squat",
+   "equipment": "home",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "helps": [
+    "core"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Three seconds down, one second pause, then stand. Hold a loaded backpack when it gets easy."
+  },
+  "box-squat": {
+   "name": "Squat to a chair",
+   "equipment": "home",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Sit back to a chair at a height that feels fine, touch lightly, stand up. Use a higher seat if needed."
+  },
+  "barbell-squat": {
+   "name": "Barbell back squat",
+   "equipment": "gym",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "helps": [
+    "core"
+   ],
+   "unit": "reps",
+   "stepLb": 10,
+   "how": "Bar on your upper back, brace, sit down as low as you can control, drive up. Set the safety bars."
+  },
+  "split-squat": {
+   "name": "Dumbbell split squat",
+   "equipment": "dumbbells",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "helps": [
+    "hamstrings"
+   ],
+   "unit": "reps each side",
+   "stepLb": 5,
+   "how": "Long stance, drop the back knee straight down, push up through the front foot."
+  },
+  "reverse-lunge": {
+   "name": "Reverse lunge",
+   "equipment": "home",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "helps": [
+    "hamstrings"
+   ],
+   "unit": "reps each side",
+   "stepLb": 0,
+   "how": "Step back, lower under control, push through the front foot to stand."
+  },
+  "step-up": {
+   "name": "Low step-up",
+   "equipment": "home",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "helps": [],
+   "unit": "reps each side",
+   "stepLb": 0,
+   "how": "Use a low step, whole foot on it, stand up without pushing off the back leg."
+  },
+  "romanian-deadlift": {
+   "name": "Dumbbell Romanian deadlift",
+   "equipment": "dumbbells",
+   "muscles": [
+    "hamstrings",
+    "glutes"
+   ],
+   "helps": [
+    "back"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Soft knees, push your hips back, weights close to your legs, stop when your hamstrings feel tight, stand up."
+  },
+  "barbell-rdl": {
+   "name": "Barbell Romanian deadlift",
+   "equipment": "gym",
+   "muscles": [
+    "hamstrings",
+    "glutes"
+   ],
+   "helps": [
+    "back"
+   ],
+   "unit": "reps",
+   "stepLb": 10,
+   "how": "Soft knees, push your hips back, bar close to your legs, flat back, stand up by driving your hips forward."
+  },
+  "single-leg-rdl": {
+   "name": "Single-leg hip hinge",
+   "equipment": "home",
+   "muscles": [
+    "hamstrings",
+    "glutes"
+   ],
+   "helps": [
+    "core"
+   ],
+   "unit": "reps each side",
+   "stepLb": 0,
+   "how": "Stand on one leg, push your hips back, reach the other leg behind you. Touch a wall for balance."
+  },
+  "hip-thrust": {
+   "name": "Dumbbell hip thrust",
+   "equipment": "dumbbells",
+   "muscles": [
+    "glutes"
+   ],
+   "helps": [
+    "hamstrings"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Upper back on a bench, weight on your hips, drive up and squeeze for a second."
+  },
+  "machine-hip-thrust": {
+   "name": "Hip thrust (machine or barbell)",
+   "equipment": "gym",
+   "muscles": [
+    "glutes"
+   ],
+   "helps": [
+    "hamstrings"
+   ],
+   "unit": "reps",
+   "stepLb": 10,
+   "how": "Upper back supported, drive your hips up until your body is flat, squeeze for a second."
+  },
+  "glute-bridge": {
+   "name": "Glute bridge",
+   "equipment": "home",
+   "muscles": [
+    "glutes"
+   ],
+   "helps": [
+    "hamstrings"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Lie on your back, feet flat, lift your hips and squeeze. Go to one leg when it gets easy."
+  },
+  "leg-curl": {
+   "name": "Leg curl machine",
+   "equipment": "gym",
+   "muscles": [
+    "hamstrings"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Curl smoothly, take three seconds on the way back."
+  },
+  "dumbbell-leg-curl": {
+   "name": "Lying dumbbell leg curl",
+   "equipment": "dumbbells",
+   "muscles": [
+    "hamstrings"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Lie face down, hold a light dumbbell between your feet, curl slowly."
+  },
+  "sliding-leg-curl": {
+   "name": "Sliding leg curl",
+   "equipment": "home",
+   "muscles": [
+    "hamstrings"
+   ],
+   "helps": [
+    "glutes"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "On your back, heels on a towel on a smooth floor, hips up, slide your feet out and back."
+  },
+  "chest-press": {
+   "name": "Chest press machine",
+   "equipment": "gym",
+   "muscles": [
+    "chest"
+   ],
+   "helps": [
+    "triceps",
+    "shoulders"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Handles level with mid-chest, shoulder blades back, press without locking hard."
+  },
+  "dumbbell-bench": {
+   "name": "Dumbbell bench press",
+   "equipment": "dumbbells",
+   "muscles": [
+    "chest"
+   ],
+   "helps": [
+    "triceps",
+    "shoulders"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Elbows about 45 degrees from your sides, lower with control, press up."
+  },
+  "push-up": {
+   "name": "Push-up",
+   "equipment": "home",
+   "muscles": [
+    "chest"
+   ],
+   "helps": [
+    "triceps",
+    "shoulders",
+    "core"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Straight line from head to heels. Put your hands on a counter to make it easier, feet up to make it harder."
+  },
+  "incline-press": {
+   "name": "Incline dumbbell press",
+   "equipment": "dumbbells",
+   "muscles": [
+    "chest"
+   ],
+   "helps": [
+    "shoulders",
+    "triceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Bench at a low incline, press up and slightly in."
+  },
+  "incline-machine-press": {
+   "name": "Incline press machine",
+   "equipment": "gym",
+   "muscles": [
+    "chest"
+   ],
+   "helps": [
+    "shoulders",
+    "triceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Shoulder blades back, press up, three seconds down."
+  },
+  "wide-push-up": {
+   "name": "Slow push-up",
+   "equipment": "home",
+   "muscles": [
+    "chest"
+   ],
+   "helps": [
+    "triceps",
+    "shoulders",
+    "core"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Same as a push-up with three seconds on the way down."
+  },
+  "neutral-press": {
+   "name": "Floor press, palms facing in",
+   "equipment": "dumbbells",
+   "muscles": [
+    "chest"
+   ],
+   "helps": [
+    "triceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Lie on the floor, palms facing each other, stop when your upper arms touch down."
+  },
+  "cable-row": {
+   "name": "Seated cable row",
+   "equipment": "gym",
+   "muscles": [
+    "back"
+   ],
+   "helps": [
+    "biceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Sit tall, pull to your lower ribs, squeeze your shoulder blades, reach long on the way out."
+  },
+  "dumbbell-row": {
+   "name": "One-arm dumbbell row",
+   "equipment": "dumbbells",
+   "muscles": [
+    "back"
+   ],
+   "helps": [
+    "biceps"
+   ],
+   "unit": "reps each side",
+   "stepLb": 5,
+   "how": "One hand on a bench, flat back, pull your elbow toward your hip."
+  },
+  "backpack-row": {
+   "name": "Backpack or band row",
+   "equipment": "home",
+   "muscles": [
+    "back"
+   ],
+   "helps": [
+    "biceps"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Hinge forward with a flat back, pull a loaded backpack or a band to your lower ribs."
+  },
+  "chest-supported-row": {
+   "name": "Chest-supported row",
+   "equipment": "gym",
+   "muscles": [
+    "back"
+   ],
+   "helps": [
+    "biceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Chest on the pad, pull your elbows back, no swinging."
+  },
+  "lat-pulldown": {
+   "name": "Lat pulldown",
+   "equipment": "gym",
+   "muscles": [
+    "back"
+   ],
+   "helps": [
+    "biceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Pull the bar to your upper chest, elbows down, let it up slowly."
+  },
+  "incline-dumbbell-row": {
+   "name": "Chest-supported dumbbell row",
+   "equipment": "dumbbells",
+   "muscles": [
+    "back"
+   ],
+   "helps": [
+    "biceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Lie chest down on a low incline bench, pull both elbows up and slightly out, lower slowly."
+  },
+  "band-pulldown": {
+   "name": "Band pulldown",
+   "equipment": "home",
+   "muscles": [
+    "back"
+   ],
+   "helps": [
+    "biceps"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Fix a band over a closed door with a door anchor, kneel, pull your elbows to your sides."
+  },
+  "shoulder-press": {
+   "name": "Shoulder press machine",
+   "equipment": "gym",
+   "muscles": [
+    "shoulders"
+   ],
+   "helps": [
+    "triceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Press up without arching your back, lower to about ear height."
+  },
+  "dumbbell-shoulder-press": {
+   "name": "Seated dumbbell shoulder press",
+   "equipment": "dumbbells",
+   "muscles": [
+    "shoulders"
+   ],
+   "helps": [
+    "triceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Elbows slightly in front of you, press up, lower to about ear height."
+  },
+  "pike-push-up": {
+   "name": "Pike push-up",
+   "equipment": "home",
+   "muscles": [
+    "shoulders"
+   ],
+   "helps": [
+    "triceps"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Hips high like an upside-down V, lower the top of your head toward the floor."
+  },
+  "lateral-raise": {
+   "name": "Dumbbell lateral raise",
+   "equipment": "dumbbells",
+   "muscles": [
+    "shoulders"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Light weight, soft elbows, lift to shoulder height, lower slowly."
+  },
+  "cable-lateral-raise": {
+   "name": "Cable lateral raise",
+   "equipment": "gym",
+   "muscles": [
+    "shoulders"
+   ],
+   "helps": [],
+   "unit": "reps each side",
+   "stepLb": 5,
+   "how": "Lift to shoulder height, lower slowly, no swinging."
+  },
+  "band-lateral-raise": {
+   "name": "Band lateral raise",
+   "equipment": "home",
+   "muscles": [
+    "shoulders"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Stand on the band, lift to shoulder height, lower slowly."
+  },
+  "band-pull-apart": {
+   "name": "Band pull-apart",
+   "equipment": "home",
+   "muscles": [
+    "shoulders"
+   ],
+   "helps": [
+    "back"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Arms straight in front, pull the band apart until it touches your chest."
+  },
+  "cable-curl": {
+   "name": "Cable curl",
+   "equipment": "gym",
+   "muscles": [
+    "biceps"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Elbows still at your sides, curl up, lower slowly."
+  },
+  "dumbbell-curl": {
+   "name": "Dumbbell curl",
+   "equipment": "dumbbells",
+   "muscles": [
+    "biceps"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Elbows still, curl up, take three seconds down."
+  },
+  "band-curl": {
+   "name": "Band or backpack curl",
+   "equipment": "home",
+   "muscles": [
+    "biceps"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Elbows still, curl up, lower slowly."
+  },
+  "triceps-pushdown": {
+   "name": "Triceps pushdown",
+   "equipment": "gym",
+   "muscles": [
+    "triceps"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Elbows pinned to your sides, push down until straight."
+  },
+  "overhead-extension": {
+   "name": "Dumbbell overhead extension",
+   "equipment": "dumbbells",
+   "muscles": [
+    "triceps"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "One dumbbell in both hands, lower behind your head, straighten your arms."
+  },
+  "close-push-up": {
+   "name": "Close-hand push-up",
+   "equipment": "home",
+   "muscles": [
+    "triceps"
+   ],
+   "helps": [
+    "chest"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Hands under your chest, elbows close to your body. Use a counter to make it easier."
+  },
+  "calf-raise-machine": {
+   "name": "Calf raise machine",
+   "equipment": "gym",
+   "muscles": [
+    "calves"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 10,
+   "how": "Full stretch at the bottom, pause at the top."
+  },
+  "dumbbell-calf-raise": {
+   "name": "Dumbbell calf raise",
+   "equipment": "dumbbells",
+   "muscles": [
+    "calves"
+   ],
+   "helps": [],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Stand on a step, full stretch at the bottom, pause at the top."
+  },
+  "calf-raise": {
+   "name": "Single-leg calf raise",
+   "equipment": "home",
+   "muscles": [
+    "calves"
+   ],
+   "helps": [],
+   "unit": "reps each side",
+   "stepLb": 0,
+   "how": "Hold a wall, full stretch at the bottom, pause at the top."
+  },
+  "plank": {
+   "name": "Plank",
+   "equipment": "home",
+   "muscles": [
+    "core"
+   ],
+   "helps": [],
+   "unit": "seconds",
+   "stepLb": 0,
+   "how": "Forearms down, squeeze your glutes, straight line, keep breathing."
+  },
+  "dead-bug": {
+   "name": "Dead bug",
+   "equipment": "home",
+   "muscles": [
+    "core"
+   ],
+   "helps": [],
+   "unit": "reps each side",
+   "stepLb": 0,
+   "how": "On your back, low back pressed down, lower the opposite arm and leg slowly."
+  }
+ },
+ "movements": {
+  "squat": {
+   "label": "Squat",
+   "gym": "leg-press",
+   "dumbbells": "goblet-squat",
+   "home": "bodyweight-squat",
+   "gentle": {
+    "knee": "box-squat"
+   }
+  },
+  "squat-2": {
+   "label": "Squat, second style",
+   "gym": "barbell-squat",
+   "dumbbells": "split-squat",
+   "home": "reverse-lunge",
+   "gentle": {
+    "knee": "step-up",
+    "back": "step-up"
+   },
+   "starter": "goblet-squat"
+  },
+  "lunge": {
+   "label": "One leg at a time",
+   "gym": "split-squat",
+   "dumbbells": "split-squat",
+   "home": "reverse-lunge",
+   "gentle": {
+    "knee": "step-up"
+   }
+  },
+  "hinge": {
+   "label": "Hip hinge",
+   "gym": "barbell-rdl",
+   "dumbbells": "romanian-deadlift",
+   "home": "single-leg-rdl",
+   "gentle": {
+    "back": "glute-bridge"
+   },
+   "starter": "romanian-deadlift"
+  },
+  "glutes": {
+   "label": "Hip thrust",
+   "gym": "machine-hip-thrust",
+   "dumbbells": "hip-thrust",
+   "home": "glute-bridge",
+   "gentle": {
+    "back": "glute-bridge"
+   }
+  },
+  "hamstrings": {
+   "label": "Leg curl",
+   "gym": "leg-curl",
+   "dumbbells": "dumbbell-leg-curl",
+   "home": "sliding-leg-curl",
+   "gentle": {}
+  },
+  "chest": {
+   "label": "Chest press",
+   "gym": "chest-press",
+   "dumbbells": "dumbbell-bench",
+   "home": "push-up",
+   "gentle": {
+    "shoulder": "neutral-press"
+   }
+  },
+  "chest-2": {
+   "label": "Incline press",
+   "gym": "incline-machine-press",
+   "dumbbells": "incline-press",
+   "home": "wide-push-up",
+   "gentle": {
+    "shoulder": "neutral-press"
+   }
+  },
+  "row": {
+   "label": "Row",
+   "gym": "cable-row",
+   "dumbbells": "dumbbell-row",
+   "home": "backpack-row",
+   "gentle": {
+    "back": "chest-supported-row"
+   }
+  },
+  "pulldown": {
+   "label": "Pulldown",
+   "gym": "lat-pulldown",
+   "dumbbells": "incline-dumbbell-row",
+   "home": "band-pulldown",
+   "gentle": {
+    "shoulder": "backpack-row"
+   }
+  },
+  "shoulders": {
+   "label": "Shoulder press",
+   "gym": "shoulder-press",
+   "dumbbells": "dumbbell-shoulder-press",
+   "home": "pike-push-up",
+   "gentle": {
+    "shoulder": "band-pull-apart"
+   }
+  },
+  "side-shoulders": {
+   "label": "Side raise",
+   "gym": "cable-lateral-raise",
+   "dumbbells": "lateral-raise",
+   "home": "band-lateral-raise",
+   "gentle": {
+    "shoulder": "band-pull-apart"
+   }
+  },
+  "biceps": {
+   "label": "Curl",
+   "gym": "cable-curl",
+   "dumbbells": "dumbbell-curl",
+   "home": "band-curl",
+   "gentle": {}
+  },
+  "triceps": {
+   "label": "Triceps",
+   "gym": "triceps-pushdown",
+   "dumbbells": "overhead-extension",
+   "home": "close-push-up",
+   "gentle": {
+    "shoulder": "triceps-pushdown"
+   }
+  },
+  "calves": {
+   "label": "Calf raise",
+   "gym": "calf-raise-machine",
+   "dumbbells": "dumbbell-calf-raise",
+   "home": "calf-raise",
+   "gentle": {}
+  },
+  "plank": {
+   "label": "Plank",
+   "gym": "plank",
+   "dumbbells": "plank",
+   "home": "plank",
+   "gentle": {
+    "shoulder": "dead-bug"
+   }
+  },
+  "dead-bug": {
+   "label": "Dead bug",
+   "gym": "dead-bug",
+   "dumbbells": "dead-bug",
+   "home": "dead-bug",
+   "gentle": {}
+  }
+ },
+ "splits": [
+  {
+   "id": "full-2",
+   "name": "Full body, 2 days",
+   "daysPerWeek": 2,
+   "backToBack": false,
+   "who": "Busy stretches, or easing back in",
+   "weekdays": [
+    1,
+    4
+   ],
+   "cardio": {
+    "weekdays": [
+     2,
+     3,
+     6
+    ],
+    "minutes": {
+     "learn": [
+      20,
+      20,
+      20
+     ],
+     "build": [
+      30,
+      30,
+      40
+     ],
+     "push": [
+      45,
+      45,
+      60
+     ],
+     "easy": [
+      20,
+      20,
+      20
+     ]
+    },
+    "afterLifting": {
+     "learn": 0,
+     "build": 0,
+     "push": 0,
+     "easy": 0
+    }
+   },
+   "days": [
+    {
+     "id": "full-2-a",
+     "name": "Full body A",
+     "slots": [
+      {
+       "move": "squat",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "chest",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "row",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "hamstrings",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "side-shoulders",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        12,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "biceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "calves",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "plank",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        20,
+        45
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "full-2-b",
+     "name": "Full body B",
+     "slots": [
+      {
+       "move": "hinge",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "shoulders",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "pulldown",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "chest-2",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "lunge",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "triceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "calves",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "dead-bug",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "full-3",
+   "name": "Full body, 3 days",
+   "daysPerWeek": 3,
+   "backToBack": false,
+   "who": "The best start for most people: a missed day costs you little",
+   "weekdays": [
+    1,
+    3,
+    5
+   ],
+   "cardio": {
+    "weekdays": [
+     2,
+     4,
+     6
+    ],
+    "minutes": {
+     "learn": [
+      20,
+      20,
+      30
+     ],
+     "build": [
+      30,
+      30,
+      45
+     ],
+     "push": [
+      40,
+      40,
+      70
+     ],
+     "easy": [
+      20,
+      20,
+      30
+     ]
+    },
+    "afterLifting": {
+     "learn": 0,
+     "build": 0,
+     "push": 0,
+     "easy": 0
+    }
+   },
+   "days": [
+    {
+     "id": "full-3-a",
+     "name": "Full body A",
+     "slots": [
+      {
+       "move": "squat",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "chest",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "row",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "hamstrings",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "side-shoulders",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        12,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "plank",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        20,
+        45
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "full-3-b",
+     "name": "Full body B",
+     "slots": [
+      {
+       "move": "hinge",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "shoulders",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "pulldown",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "lunge",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "biceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "triceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "calves",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "full-3-c",
+     "name": "Full body C",
+     "slots": [
+      {
+       "move": "squat-2",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "chest-2",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "row",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "glutes",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "calves",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "dead-bug",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "upper-lower-4",
+   "name": "Upper and lower, 4 days",
+   "daysPerWeek": 4,
+   "backToBack": true,
+   "who": "Once three days feels easy to keep up",
+   "weekdays": [
+    1,
+    2,
+    4,
+    5
+   ],
+   "cardio": {
+    "weekdays": [
+     3,
+     6
+    ],
+    "minutes": {
+     "learn": [
+      20,
+      30
+     ],
+     "build": [
+      30,
+      40
+     ],
+     "push": [
+      50,
+      60
+     ],
+     "easy": [
+      20,
+      30
+     ]
+    },
+    "afterLifting": {
+     "learn": 0,
+     "build": 5,
+     "push": 10,
+     "easy": 0
+    }
+   },
+   "days": [
+    {
+     "id": "ul-upper-a",
+     "name": "Upper A",
+     "slots": [
+      {
+       "move": "chest",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "row",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "shoulders",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "pulldown",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "biceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "triceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "ul-lower-a",
+     "name": "Lower A",
+     "slots": [
+      {
+       "move": "squat",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "hinge",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "lunge",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "calves",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "plank",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        20,
+        45
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "ul-upper-b",
+     "name": "Upper B",
+     "slots": [
+      {
+       "move": "pulldown",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "chest-2",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "row",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "side-shoulders",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        12,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "triceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "biceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "ul-lower-b",
+     "name": "Lower B",
+     "slots": [
+      {
+       "move": "squat-2",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "glutes",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "hamstrings",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "calves",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "dead-bug",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "five-day",
+   "name": "Upper, lower, push, pull, legs, 5 days",
+   "daysPerWeek": 5,
+   "backToBack": true,
+   "who": "After several steady months, if you like being in the gym",
+   "weekdays": [
+    1,
+    2,
+    4,
+    5,
+    6
+   ],
+   "cardio": {
+    "weekdays": [
+     3
+    ],
+    "minutes": {
+     "learn": [
+      30
+     ],
+     "build": [
+      45
+     ],
+     "push": [
+      75
+     ],
+     "easy": [
+      30
+     ]
+    },
+    "afterLifting": {
+     "learn": 0,
+     "build": 10,
+     "push": 15,
+     "easy": 0
+    }
+   },
+   "days": [
+    {
+     "id": "five-upper",
+     "name": "Upper",
+     "slots": [
+      {
+       "move": "chest",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "row",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "shoulders",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "pulldown",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "biceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "triceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "five-lower",
+     "name": "Lower",
+     "slots": [
+      {
+       "move": "squat",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "hinge",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "calves",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "plank",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        20,
+        45
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "five-push",
+     "name": "Push",
+     "slots": [
+      {
+       "move": "chest-2",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "shoulders",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "side-shoulders",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        12,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "triceps",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "five-pull",
+     "name": "Pull",
+     "slots": [
+      {
+       "move": "pulldown",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "row",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "biceps",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "dead-bug",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "five-legs",
+     "name": "Legs",
+     "slots": [
+      {
+       "move": "squat-2",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "glutes",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "hamstrings",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "calves",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

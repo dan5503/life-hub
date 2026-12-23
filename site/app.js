@@ -1,0 +1,562 @@
+import {suggestToday,buildWorkout,getSplit} from './routine.js';
+import {openDb,sb,callHub,HUB_URL} from './store.js';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>iso(new Date());
+const nowTime=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const toDate=(day,time)=>new Date(day+'T'+(time||'00:00')+':00');
+const shift=(day,n)=>{const d=toDate(day,'12:00');d.setDate(d.getDate()+n);return iso(d)};
+const okDay=s=>/^\d{4}-\d\d-\d\d$/.test(s||'')&&!isNaN(toDate(s));
+const fmtDay=day=>{
+  if(!okDay(day))return'';
+  const n=Math.round((toDate(day,'12:00')-toDate(today(),'12:00'))/864e5);
+  if(n===0)return'Today';if(n===1)return'Tomorrow';if(n===-1)return'Yesterday';
+  const y=day.slice(0,4)===today().slice(0,4)?undefined:'numeric';
+  return toDate(day).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:y});
+};
+const fmtTime=t=>/^\d\d:\d\d$/.test(t||'')?toDate('2026-01-01',t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).replace(':00',''):'';
+const when=x=>[fmtDay(x.date),fmtTime(x.time)].filter(Boolean).join(', ');
+const nextDate=(day,repeat)=>{
+  // Move to the first repeat after today, keeping the original day of the month.
+  const start=toDate(day,'12:00');let n=0,out;
+  do{
+    n++;const d=new Date(start);
+    if(repeat==='daily')d.setDate(d.getDate()+n);
+    else if(repeat==='weekly')d.setDate(d.getDate()+7*n);
+    else{const dom=d.getDate(),m=repeat==='yearly'?12*n:n;d.setDate(1);d.setMonth(d.getMonth()+m);
+      d.setDate(Math.min(dom,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}
+    out=iso(d);
+  }while(out<=today()&&n<5000);
+  return out;
+};
+
+/* ---------- saved data ---------- */
+const NAMES=['items','notes','workouts','calm','care','days','routine'];
+const data=Object.fromEntries(NAMES.map(n=>[n,[]]));
+const ready={};
+let db=null,me=null;
+const status=t=>{$('status').textContent=t;$('status').hidden=!t};
+const find=(name,id)=>data[name].find(x=>x.id===id);
+const strip=({id,...rest})=>rest;
+const queues={};
+const inTurn=(key,job)=>queues[key]=(queues[key]||Promise.resolve()).catch(()=>{}).then(job);
+const put=(name,id,body)=>{
+  if(!db)return Promise.reject(new Error('offline'));
+  const ref=id?db.collection(name).doc(id):db.collection(name).doc();
+  return inTurn(name+ref.id,()=>ref.set(body)).then(()=>ref.id);
+};
+const drop=(name,id)=>db?inTurn(name+id,()=>db.collection(name).doc(id).delete()):Promise.reject(new Error('offline'));
+const failed=()=>toast("That didn't save. Check your connection and try again.");
+const connect=()=>{
+  db=openDb(NAMES,on=>status(on?'':"You're offline. What you see may be out of date, and changes won't save."));
+  for(const name of NAMES)db.collection(name).onSnapshot(snap=>{
+    data[name]=snap.docs.map(d=>({...d.data(),id:d.id}));ready[name]=true;render(name);
+  });
+};
+
+/* ---------- toast ---------- */
+let toastTimer;
+const toast=(text,undo)=>{
+  const [s,b]=$('toast').children;s.textContent=text;b.hidden=!undo;
+  b.onclick=()=>{$('toast').hidden=true;undo().catch(failed)};
+  $('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,undo?8000:4500);
+};
+
+/* ---------- quick add: finds a day and a time in plain words ---------- */
+const WEEK=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const parse=raw=>{
+  let text=' '+raw.trim()+' ',date='',time='';
+  const take=(re,fn)=>{const m=text.match(re);if(m&&fn(m)!==false)text=text.replace(m[0],' ')};
+  take(/\s(?:at\s+)?(\d{1,2})(?::(\d\d))?\s?(am|pm)(?=\s)/i,m=>{
+    if(+m[1]<1||+m[1]>12||+(m[2]||0)>59)return false;
+    time=pad(+m[1]%12+(/pm/i.test(m[3])?12:0))+':'+(m[2]||'00')});
+  take(/\s(today|tonight|tomorrow)(?=\s)/i,m=>{date=/tomorrow/i.test(m[1])?shift(today(),1):today()});
+  if(!date)take(/\s(?:on\s+|next\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday|mon|tue|tues|wed|thu|thur|thurs|fri)(?=\s)/i,m=>{
+    const w=WEEK.findIndex(d=>d.startsWith(m[1].toLowerCase()));
+    date=shift(today(),((w-new Date().getDay()+7)%7)||7)});
+  if(!date)take(/\s(?:on\s+)?(\d{1,2})\/(\d{1,2})(?=\s)/,m=>{
+    const y=new Date().getFullYear(),mk=yr=>{const d=new Date(yr,m[1]-1,+m[2]);return d.getMonth()===m[1]-1&&d.getDate()===+m[2]?iso(d):''};
+    let d=mk(y);if(d&&d<today())d=mk(y+1);if(!d)return false;date=d});
+  if(time&&!date)date=time>nowTime()?today():shift(today(),1);
+  const title=text.replace(/\s+/g,' ').trim();
+  return{title:title||raw.trim(),date,time};
+};
+$('quick').onsubmit=async e=>{
+  e.preventDefault();const box=$('quickText'),raw=box.value.trim();if(!raw)return;
+  const p=parse(raw);box.value='';
+  try{
+    const id=await put('items',null,{...p,kind:'task',done:false,repeat:'',note:'',source:'me',link:'',created:Date.now()});
+    toast(p.date?'Added for '+when(p):'Added to Someday',()=>drop('items',id));
+  }catch{if(!box.value)box.value=raw;failed()}
+};
+
+/* ---------- drawing ---------- */
+const FROM={email:'From email',video:'From a saved video',text:'From a text'};
+const byWhen=(a,b)=>((a.date||'9999')+(a.time||'99')).localeCompare((b.date||'9999')+(b.time||'99'));
+const list=rows=>'<ul class="list">'+rows.join('')+'</ul>';
+const itemRow=(x,bare)=>{
+  const late=x.kind!=='event'&&!x.done&&x.date&&x.date<today();
+  const w=bare&&!late?fmtTime(x.time):when(x);
+  const meta=[x.kind==='event'?'Event':'',x.repeat?'Repeats '+x.repeat:'',FROM[x.source]||''].filter(Boolean).join(' · ');
+  return`<li class="${x.done?'done':''}"><button class="tick ${x.kind==='event'?'ev':''}" role="checkbox" aria-checked="${!!x.done}" aria-label="Done: ${esc(x.title)}" data-done="${esc(x.id)}"><i></i></button>
+  <button class="open" data-edit="items" data-id="${esc(x.id)}"><b>${esc(x.title)}</b><small>${late?'<span class="late">Still open from '+esc(w)+'</span>':esc(w)}${w&&meta?' · ':''}${esc(meta)}</small></button></li>`;
+};
+const empty=t=>`<p class="empty">${t}</p>`;
+const isPast=x=>x.kind==='event'&&x.date&&x.date<today();
+
+const drawSky=()=>{
+  const d=new Date(),h=d.getHours()+d.getMinutes()/60;
+  $('sky').className=h<5||h>=18?'night':h<11?'':'day';
+  $('hello').textContent=(h>=5&&h<12?'Good morning':h>=12&&h<17?'Good afternoon':'Good evening')+(me?.user_metadata?.name?', '+me.user_metadata.name:'');
+  $('date').textContent=d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  const at=hour=>{const t=Math.min(1,Math.max(0,(hour-6)/16));return[20+360*t,122-244*t*(1-t)]};
+  const place=(el,[x,y])=>{el.setAttribute('cx',x);el.setAttribute('cy',y)};
+  place($('sun'),at(h));
+  const timed=data.items.filter(x=>!x.done&&x.date===today()&&/^\d\d:\d\d$/.test(x.time||'')).sort(byWhen);
+  $('dots').innerHTML=timed.map(x=>{const[a,b]=at(+x.time.slice(0,2)+x.time.slice(3)/60);return`<circle cx="${a}" cy="${b}" r="3.5" fill="#fff"/>`}).join('');
+  const n=timed.find(x=>x.time>=nowTime());
+  const left=data.items.filter(x=>!x.done&&!isPast(x)&&x.date&&x.date<=today()).length;
+  $('next').textContent=n?`Next: ${n.title} at ${fmtTime(n.time)}`:left?`${left} ${left===1?'thing':'things'} for today`:'Nothing pressing right now';
+};
+const drawTiles=()=>{
+  const t=today(),open=data.items.filter(x=>!x.done&&x.date&&!isPast(x)),ws=shift(t,-new Date().getDay()),late=open.filter(x=>x.date<t).length;
+  $('tiles').innerHTML=[[open.filter(x=>x.date===t).length,'Today','plan'],[late,'Still open','plan'],[open.filter(x=>x.date>t&&x.date<=shift(t,7)).length,'Upcoming','plan'],[data.workouts.filter(x=>x.date>=ws&&x.date<=t).length,'Workouts','move']]
+    .map(([n,l,k])=>`<button class="tile ${l==='Still open'&&n?'hot':''}" data-tab="${k}"><b>${n}</b>${l}</button>`).join('');
+};
+const drawTraining=()=>{
+  const t=today(),ws=shift(t,-new Date().getDay()),w=data.workouts,week=w.filter(x=>x.date>=ws&&x.date<=t),last=[...w].sort((a,b)=>byWhen(b,a))[0];
+  $('week').innerHTML=WEEK.map((d,i)=>{const day=shift(ws,i),on=week.some(x=>x.date===day);return`<span>${d[0].toUpperCase()}<b class="${on?'hit':''} ${day===t?'now':''}">${+day.slice(8)}</b></span>`}).join('');
+  $('weekText').textContent=!last?'Log a workout and your week fills in.':week.length?`${week.length} ${week.length===1?'workout':'workouts'}, ${week.reduce((s,x)=>s+(+x.minutes||0),0)} minutes this week`:`Last one: ${last.type}, ${fmtDay(last.date)}`;
+};
+const drawReset=()=>{ // one of your own calming things, a different one each day
+  const own=data.calm,n=Math.floor(toDate(today(),'12:00')/864e5);
+  $('resetText').textContent=own.length?own[n%own.length].text:'In for four, out for six.';
+};
+const drawToday=()=>{
+  drawSky();drawTiles();drawTraining();
+  const t=today(),open=data.items.filter(x=>!x.done&&!isPast(x)&&x.date).sort(byWhen);
+  const needs=open.filter(x=>x.date<t);
+  $('needs').hidden=!needs.length;$('needsList').innerHTML=list(needs.map(x=>itemRow(x)));
+  const plate=[...open.filter(x=>x.date===t),...data.items.filter(x=>x.done&&x.doneOn===t)];
+  $('plate').innerHTML=plate.length?list(plate.map(x=>itemRow(x,true))):empty('Clear for today. Type anything above, with a day or time if it has one.');
+  const soon=open.filter(x=>x.date>t&&x.date<=shift(t,7));
+  $('soon').innerHTML=soon.length?list(soon.map(x=>itemRow(x))):empty('The next seven days are open.');
+};
+
+const MOODS=['Rough','Low','Okay','Good','Great'];
+const PACE=[['morning','Morning','One thing to start with'],['midday','Midday','A break, a walk, lunch'],['evening','Evening','How to wind down']];
+let paceFor='';const paceTimers={};
+const dayOf=day=>find('days',day)||{id:day};
+const drawDay=()=>{
+  const t=today(),d=dayOf(t),off=!ready.days;
+  if(paceFor!==t){ // built once a day, then patched in place so typing and taps are never lost
+    paceFor=t;
+    $('mood').innerHTML=MOODS.map((m,i)=>`<button data-mood="${i+1}">${m}</button>`).join('');
+    $('pace').innerHTML=PACE.map(([k,l,p])=>`<div><label for="p-${k}">${l}</label><input id="p-${k}" data-pace="${k}" data-day="${t}" placeholder="${p}" autocomplete="off"><button class="tick" role="checkbox" aria-label="${l} done" data-pdone="${k}"><i></i></button></div>`).join('')
+     +`<label for="p-line">One line about today<input id="p-line" data-pace="line" data-day="${t}" placeholder="What stood out?" autocomplete="off"></label>`;
+  }
+  for(const b of $('mood').children){b.disabled=off;b.setAttribute('aria-pressed',d.mood===+b.dataset.mood)}
+  for(const el of $('pace').querySelectorAll('input,button')){
+    el.disabled=off;const k=el.dataset.pace;
+    if(!k)el.setAttribute('aria-checked',!!d[el.dataset.pdone+'Done']);
+    else if(el!==document.activeElement&&!paceTimers[k]&&el.value!==(d[k]||''))el.value=d[k]||'';
+  }
+};
+const saveDay=(day,patch)=>{
+  if(!ready.days)return;
+  const next={...dayOf(day),...patch,id:day};
+  data.days=[...data.days.filter(x=>x.id!==day),next];
+  put('days',day,{...strip(next),date:day}).catch(failed);
+};
+const flushPace=el=>{const k=el.dataset.pace;if(!paceTimers[k])return;clearTimeout(paceTimers[k]);delete paceTimers[k];saveDay(el.dataset.day,{[k]:el.value})};
+$('pace').addEventListener('input',e=>{const el=e.target,k=el.dataset.pace;clearTimeout(paceTimers[k]);paceTimers[k]=setTimeout(()=>flushPace(el),900)});
+$('pace').addEventListener('focusout',e=>e.target.dataset.pace&&flushPace(e.target));
+
+let planTab='next';
+const drawPlan=()=>{
+  $('planTabs').innerHTML=[['next','Coming up'],['some','Someday'],['done','Done']].map(([k,l])=>`<button data-plan="${k}" aria-pressed="${planTab===k}">${l}</button>`).join('');
+  const all=data.items;let html;
+  if(planTab==='next'){
+    const open=all.filter(x=>!x.done&&x.date&&!isPast(x)).sort(byWhen),groups=new Map();
+    for(const x of open){const k=x.date<today()?'Still open':fmtDay(x.date);groups.set(k,[...(groups.get(k)||[]),x])}
+    html=[...groups].map(([k,v])=>`<section><h2>${esc(k)}</h2>`+list(v.map(x=>itemRow(x,true)))+'</section>').join('');
+  }else{
+    const rows=planTab==='some'?all.filter(x=>!x.done&&!x.date).sort((a,b)=>(b.created||0)-(a.created||0)):all.filter(x=>x.done||isPast(x)).sort((a,b)=>String(b.doneOn||b.date||'').localeCompare(String(a.doneOn||a.date||''))).slice(0,100);
+    html=rows.length?'<div class="wide">'+list(rows.map(x=>itemRow(x)))+'</div>':'';
+  }
+  $('plan').innerHTML=html||'<div class="wide">'+empty({next:'Nothing planned yet. Anything with a day will show up here in order.',some:'Things with no date wait here until you are ready.',done:'What you finish shows up here.'}[planTab])+'</div>';
+};
+const noteCard=(name,x,title,meta)=>`<button class="note" data-edit="${name}" data-id="${esc(x.id)}">${title?`<b>${esc(title)}</b>`:''}<span class="clip">${esc(x.body)}</span><small>${esc(meta)}</small></button>`;
+const drawNotes=()=>{
+  const q=$('search').value.trim().toLowerCase(),hit=(...s)=>s.join(' ').toLowerCase().includes(q);
+  const notes=data.notes.filter(x=>hit(x.title,x.body)).sort((a,b)=>!!b.pin-!!a.pin||(b.updated||0)-(a.updated||0));
+  const items=q?data.items.filter(x=>hit(x.title,x.note)).sort(byWhen):[];
+  $('notes').innerHTML=(notes.map(x=>noteCard('notes',x,x.title,[x.pin?'Pinned':'',x.updated?fmtDay(iso(new Date(x.updated))):'',FROM[x.source]||''].filter(Boolean).join(' · '))).join('')
+    +(items.length?'<h2>Tasks and events</h2>'+list(items.map(x=>itemRow(x))):''))||empty(q?'Nothing matches that.':'Paper scraps, ideas, things people tell you. Put them here.');
+};
+const drawMove=()=>{
+  const t=today(),w=data.workouts,dow=new Date().getDay(),weekStart=shift(t,-dow),start=shift(weekStart,-28);
+  const week=w.filter(x=>x.date>=weekStart&&x.date<=t),mins=a=>a.reduce((s,x)=>s+(+x.minutes||0),0);
+  $('figs').innerHTML=`<p><b>${week.length}</b>${week.length===1?'workout':'workouts'} this week</p><p><b>${mins(week)}</b>minutes this week</p>`;
+  $('month').innerHTML=WEEK.map(d=>`<span>${d[0].toUpperCase()+d.slice(1,3)}</span>`).join('')+Array.from({length:35},(_,i)=>{
+    const day=shift(start,i),on=w.filter(x=>x.date===day),m=mins(on);
+    return`<button data-logday="${day}" ${day>t?'disabled':''} class="${on.length?'hit':''} ${day===t?'now':''} ${day>t?'later':''}" aria-label="${esc(fmtDay(day))}, ${on.length?m+' minutes':'no workout'}">${+day.slice(8)}${on.length?`<em>${m||'Yes'}</em>`:''}</button>`}).join('');
+  const rows=[...w].sort((a,b)=>byWhen(b,a)).slice(0,150);
+  $('workouts').innerHTML=rows.length?list(rows.map(x=>`<li><button class="open" data-edit="workouts" data-id="${esc(x.id)}"><b>${esc(x.type)}${+x.minutes?', '+(+x.minutes)+' min':''}</b><small>${esc([when(x),x.distance,x.effort?x.effort+' effort':'',x.source==='watch'?'Apple Watch':'',x.note].filter(Boolean).join(' · '))}</small></button></li>`)):empty('Log your first workout, or tap a day on the calendar.');
+};
+const IDEAS=['Step outside for five minutes','Take a slow walk with no phone','Stretch my neck and shoulders','Put on one calm song','Call or text someone I trust','Write down what is on my mind'];
+const drawCalm=()=>{
+  const have=data.calm.map(x=>x.text),left=IDEAS.filter(i=>!have.includes(i));
+  $('calm').innerHTML=data.calm.length?list([...data.calm].sort((a,b)=>(a.created||0)-(b.created||0)).map(x=>`<li><button class="open" data-edit="calm" data-id="${esc(x.id)}"><b>${esc(x.text)}</b></button></li>`)):empty('Keep a short list of what settles you, ready for a harder day.');
+  $('ideas').innerHTML=ready.calm&&left.length?`<p class="soft" style="margin:14px 0 8px">Ideas to keep, if any fit you</p><div class="chips">${left.map(i=>`<button data-idea="${esc(i)}">${esc(i)}</button>`).join('')}</div>`:'';
+};
+let careOpen=false;
+const drawCare=()=>{
+  $('careToggle').textContent=careOpen?'Hide':'Show';$('careToggle').setAttribute('aria-expanded',careOpen);
+  $('careHint').textContent=careOpen?'Hidden again when you leave this tab.':'Tucked away until you open them.';
+  $('care').hidden=!careOpen;
+  $('care').innerHTML=careOpen?`<div class="row" style="margin-top:12px"><button class="primary" data-new="care">New session note</button>${data.care.length?'<button class="plain" id="careCopy">Save a copy</button>':''}</div><div class="cards">`+[...data.care].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>noteCard('care',{id:x.id,body:[x.body,x.takeaway&&'Taking away: '+x.takeaway,x.next&&'Next time: '+x.next].filter(Boolean).join('\n')},fmtDay(x.date),'')).join('')+'</div>':'';
+};
+const DRAW={routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawMove();drawTiles();drawTraining();drawRoutine()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:drawDay};
+const render=name=>DRAW[name]();
+const renderAll=()=>NAMES.forEach(render);
+
+/* ---------- tabs ---------- */
+const TABS=[['today','Today','<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/>'],['plan','Plan','<rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 2.800V6M16 2.800V6"/>'],['notes','Notes','<path d="M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 12.500h6M9 16h4"/>'],['move','Move','<path d="M3 12h2M19 12h2M6.500 7.500v9M17.500 7.500v9M9 5.500v13M15 5.500v13M9 12h6"/>'],['calm','Calm','<path d="M12 20c-5-2-8-5.500-8-10 3 0 6 1.500 8 5 2-3.500 5-5 8-5 0 4.500-3 8-8 10zM12 15c-2.500-3.500-2.500-7.500 0-11.500 2.500 4 2.500 8 0 11.500z"/>']];
+let tab='today';
+const go=name=>{
+  if(!TABS.some(t=>t[0]===name))name='today';
+  if(tab==='calm'&&name!=='calm'){careOpen=false;drawCare();stopBreath()}
+  tab=name;
+  for(const[k]of TABS)$('t-'+k).hidden=k!==name;
+  $('tabs').innerHTML=TABS.map(([k,l,p])=>`<button data-tab="${k}" ${k===name?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${l}</button>`+(k==='notes'?'<button id="plus" aria-label="Add something"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>Add</span></button>':'')).join('');
+};
+addEventListener('hashchange',()=>{go(location.hash.slice(1));scrollTo(0,0)});
+
+/* ---------- the sheet for adding and editing ---------- */
+const field=(k,l,v,attrs='')=>`<label for="f-${k}">${l}<input id="f-${k}" name="${k}" value="${esc(v)}" ${attrs}></label>`;
+const area=(k,l,v,p='')=>`<label for="f-${k}">${l}<textarea id="f-${k}" name="${k}" placeholder="${p}">${esc(v)}</textarea></label>`;
+const pick=(k,l,v,opts)=>`<label for="f-${k}">${l}<select id="f-${k}" name="${k}">${opts.map(([a,b])=>`<option value="${a}" ${a===(v||'')?'selected':''}>${b}</option>`).join('')}</select></label>`;
+const link=u=>/^https:\/\//.test(u||'')?`<a href="${esc(u)}" target="_blank" rel="noopener">Open the original</a>`:'';
+const KINDS=['Walk','Run','Strength','Cycling','Yoga'];
+const ALERTS=[['','Usual'],['0','At the time'],['10','10 minutes before'],['30','30 minutes before'],['60','1 hour before'],['1440','1 day before'],['off','No alert']];
+const SHEETS={
+  items:{name:'item',need:'title',html:x=>field('title','What is it?',x.title,'autocomplete="off"')
+    +pick('kind','Type',x.kind||'task',[['task','Task or reminder'],['event','Event']])
+    +`<div class="two">${field('date','Day',x.date,'type="date"')}${field('time','Time',x.time,'type="time"')}</div>`
+    +pick('repeat','Repeats',x.repeat,[['','Never'],['daily','Every day'],['weekly','Every week'],['monthly','Every month'],['yearly','Every year']])
+    +area('note','Details',x.note)+link(x.link)
+    +pick('alert','Alert',x.alert,ALERTS)+'<p class="soft">Usual means at the time for tasks, 30 minutes before for events, and 9 AM when there is no time.</p>',
+    clean:(v,x)=>({kind:v.kind,title:v.title.trim(),date:v.date||(v.time?today():''),time:v.time,repeat:v.repeat,alert:v.alert,note:v.note,done:!!x.done,...(x.doneOn?{doneOn:x.doneOn}:{})})},
+  notes:{name:'note',need:'body',html:x=>field('title','Title',x.title,'autocomplete="off"')+area('body','Note',x.body)+pick('pin','Keep at the top',x.pin?'1':'',[['','No'],['1','Yes']])+link(x.link),
+    clean:v=>({title:v.title.trim(),body:v.body,pin:!!v.pin})},
+  workouts:{name:'workout',need:'type',html:x=>field('type','What did you do?',x.type,'autocomplete="off"')+`<div class="chips">${KINDS.map(k=>`<button type="button" data-fill="${k}">${k}</button>`).join('')}</div>`
+    +`<div class="two">${field('date','Day (blank is today)',x.date,'type="date"')}${field('time','Started',x.time,'type="time"')}${field('minutes','Minutes',x.minutes,'inputmode="numeric" autocomplete="off"')}${field('distance','Distance',x.distance,'placeholder="3 mi" autocomplete="off"')}</div>`
+    +pick('effort','Effort',x.effort,[['','Skip'],['Easy','Easy'],['Steady','Steady'],['Hard','Hard']])+area('note','How it went',x.note,'How you felt')+(x.sets?.length?`<p class="soft">${esc(setLine(x.sets))}</p>`:''),
+    clean:v=>({type:v.type.trim(),date:v.date||today(),time:v.time,minutes:Math.max(0,Math.round(parseFloat(v.minutes)||0)),distance:v.distance.trim(),effort:v.effort,note:v.note})},
+  calm:{name:'calming thing',need:'text',html:x=>area('text','What helps?',x.text),clean:v=>({text:v.text.trim()})},
+  care:{name:'session note',need:'body',html:x=>field('date','Session day (blank is today)',x.date,'type="date"')+area('body','What came up',x.body)+area('takeaway','What I am taking away',x.takeaway)+area('next','To bring up next time',x.next),
+    clean:v=>({date:v.date||today(),body:v.body,takeaway:v.takeaway,next:v.next})},
+  import:{title:'Paste workouts',need:'text',html:x=>`<p class="soft">One workout per line: day, start time, type, minutes, distance.</p>`+area('text','Claude\'s answer',x.text,'2026-12-22, 18:05, Running, 32, 3.1 mi')}
+};
+let sheet=null,was='';
+const values=()=>Object.fromEntries(new FormData($('form')));
+const openSheet=(kind,id,draft,restored)=>{
+  const s=SHEETS[kind],x={...(id&&find(kind,id)||{}),...(draft||{})};
+  if(id&&!find(kind,id)&&!draft)return;
+  sheet={kind,id,orig:id?{...find(kind,id)}:{}};
+  $('form').innerHTML=`<h2 id="sheetTitle">${s.title||(id?'Edit ':'New ')+s.name}</h2>${s.html(x)}<p id="err" role="alert" hidden></p><div class="acts"><button class="primary" id="save">Save</button><button type="button" class="plain" id="cancel">Cancel</button>${id?'<button type="button" class="plain late" id="del">Delete</button>':''}</div>`;
+  was=JSON.stringify(restored?{}:values());
+  if(!$('sheet').open)$('sheet').showModal();
+  if(!id&&s.need)$('f-'+(kind==='care'?'body':s.need)).focus();
+};
+const closeSheet=()=>{sheet=null;stopRest();$('sheet').close();$('form').innerHTML=''};
+const tryClose=()=>{
+  const c=$('cancel');
+  if(JSON.stringify(values())!==was&&!c.dataset.sure){c.dataset.sure='1';c.textContent='Discard changes';return}
+  closeSheet();
+};
+$('adder').addEventListener('click',e=>{if(e.target===$('adder'))$('adder').close()});
+$('sheet').addEventListener('cancel',e=>{e.preventDefault();tryClose()});
+const complain=t=>{$('err').textContent=t;$('err').hidden=false;$('err').scrollIntoView({block:'nearest'})};
+const readWorkouts=text=>text.split('\n').map(l=>{
+  const p=l.replace(/^[\s\-*•|]+/,'').split(/[,|\t]/).map(s=>s.trim());
+  return okDay(p[0])&&p[2]?{type:p[2],date:p[0],time:/^\d\d:\d\d$/.test(p[1])?p[1]:'',minutes:Math.round(parseFloat(p[3])||0),distance:p[4]||'',effort:'',note:'',source:'watch',created:Date.now()}:null}).filter(Boolean);
+$('form').onsubmit=async e=>{
+  e.preventDefault();if(!sheet)return;
+  const now=sheet,{kind,id,orig}=now,s=SHEETS[kind],v=values(),btn=$('save');
+  if(s.need&&!v[s.need].trim()){complain('Fill in "'+$('f-'+s.need).closest('label').firstChild.textContent+'" first.');return}
+  btn.disabled=true;btn.textContent='Saving';
+  try{
+    if(kind==='import'){
+      if(!ready.workouts){throw new Error('loading')}
+      const found=readWorkouts(v.text);
+      if(!found.length){complain('No workouts found. Each line should start with a day like 2026-12-22.');return}
+      const lifting=x=>/strength|weight|functional|core/i.test(x.type);let merged=0;
+      for(const x of [...found]){
+        const mine=data.workouts.find(w=>w.plan&&w.date===x.date&&!w.watch);
+        if(lifting(x)&&mine){found.splice(found.indexOf(x),1);merged++;await put('workouts',mine.id,{...strip(mine),minutes:x.minutes||mine.minutes,time:x.time||mine.time,watch:true})}
+        else if(lifting(x)&&data.workouts.some(w=>w.plan&&w.watch&&w.date===x.date&&w.time===x.time))found.splice(found.indexOf(x),1);
+      }
+      const key=x=>[x.date,x.time,String(x.type).toLowerCase(),+x.minutes||0].join(),have=new Set(data.workouts.map(key));
+      const fresh=found.filter(x=>!have.has(key(x))&&have.add(key(x)));
+      for(const x of fresh)await put('workouts',null,x);
+      closeSheet();toast(`Added ${fresh.length}, skipped ${found.length-fresh.length} already here`+(merged?`, matched ${merged} to your plan`:''));return;
+    }
+    if(s.save){await s.save(v);if(sheet===now)closeSheet();return}
+    const body={source:'me',link:'',created:Date.now(),...strip(orig),...s.clean(v,orig)};
+    if(kind==='notes')body.updated=Date.now();
+    await put(kind,id,body);
+    if(sheet===now)closeSheet();
+    toast(kind==='items'&&!id?(body.date?'Added for '+when(body):'Added to Someday'):'Saved');
+  }catch(err){if(sheet===now)complain(err.say?err.message:"That didn't save. Your words are still here, so try again.")}
+  finally{if(sheet===now&&$('save')){btn.disabled=false;btn.textContent='Save'}}
+};
+
+/* ---------- copies ---------- */
+const saveCopy=async(filename,text)=>{
+  const file=new File([text],filename,{type:'text/plain'});
+  try{
+    if(IOS&&navigator.canShare?.({files:[file]}))return await navigator.share({files:[file]});
+    const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  }catch(e){if(e.name!=='AbortError')toast("Couldn't save the file.")}
+};
+$('backup').onclick=()=>{
+  if(!['items','notes','workouts'].every(n=>ready[n])){toast('Not ready to save a copy yet.');return}
+  saveCopy('life-hub-'+today()+'.md',['# Tasks and events',...[...data.items].sort(byWhen).map(x=>`- [${x.done?'x':' '}] ${[x.date,x.time,x.title,x.note].filter(Boolean).join(' ')}`),'','# Notes',...data.notes.map(x=>`## ${x.title||'Note'}\n${x.body}\n`),'# Workouts',...[...data.workouts].sort(byWhen).map(x=>'- '+[x.date,x.time,x.type,x.minutes?x.minutes+' min':'',x.distance,x.effort,x.note].filter(Boolean).join(', '))].join('\n'));
+};
+
+/* ---------- breathing ---------- */
+let breath=0;
+const stopBreath=()=>{clearTimeout(breath);breath=0;$('orb').className='';$('orbText').textContent='Ready';$('breatheBtn').textContent='Start breathing'};
+const breathe=inward=>{$('orb').className=inward?'in':'out';$('orbText').textContent=inward?'Breathe in':'Breathe out';breath=setTimeout(()=>breathe(!inward),inward?4000:6000)};
+$('breatheBtn').onclick=()=>{if(breath)return stopBreath();$('breatheBtn').textContent='Stop';breathe(true)};
+
+/* ---------- taps ---------- */
+const ASK='List my Apple Health workouts from the last 14 days, one per line and nothing else, in exactly this form: YYYY-MM-DD, HH:MM (24-hour start time), type, minutes, distance';
+const finish=async id=>{
+  const x=find('items',id);if(!x)return;const old=strip(x);let next;
+  if(x.done){next={...old,done:false};delete next.doneOn}
+  else if(x.repeat&&x.date)next={...old,date:nextDate(x.date,x.repeat)};
+  else next={...old,done:true,doneOn:today()};
+  try{await put('items',id,next);if(!x.done)toast(x.repeat&&x.date?'Done. Next one: '+fmtDay(next.date):'Done',()=>put('items',id,old))}catch{failed()}
+};
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.tab){location.hash!=='#'+d.tab?location.hash=d.tab:scrollTo(0,0);if(tab!==d.tab)go(d.tab)}
+  else if(d.done)finish(d.done);
+  else if(d.new==='settings')openSettings();
+  else if(d.lift!==undefined)openLift(d.lift);
+  else if(d.edit)openSheet(d.edit,d.id);
+  else if(d.new){$('adder').close();openSheet(d.new,null,d.kind?{kind:d.kind}:null)}
+  else if(b.id==='plus')$('adder').showModal();
+  else if(b.id==='adderClose')$('adder').close();
+  else if(d.logday){const on=data.workouts.filter(x=>x.date===d.logday);on.length===1?openSheet('workouts',on[0].id):openSheet('workouts',null,{date:d.logday})}
+  else if(d.plan){planTab=d.plan;drawPlan()}
+  else if(d.mood){const n=+d.mood;saveDay(today(),{mood:dayOf(today()).mood===n?0:n});drawDay()}
+  else if(d.pdone){const k=d.pdone+'Done';saveDay(today(),{[k]:!dayOf(today())[k]});drawDay()}
+  else if(d.idea)put('calm',null,{text:d.idea,created:Date.now()}).catch(failed);
+  else if(d.fill)$('f-type').value=d.fill;
+  else if(b.id==='cancel')tryClose();
+  else if(b.id==='resetBtn'){location.hash='calm';go('calm');scrollTo(0,0);if(!breath)$('breatheBtn').click()}
+  else if(b.id==='del'){const{kind,id,orig}=sheet;try{await drop(kind,id);closeSheet();toast('Deleted',()=>put(kind,id,strip(orig)))}catch{complain("That didn't delete. Try again.")}}
+  else if(b.id==='careToggle'){careOpen=!careOpen;drawCare()}
+  else if(b.id==='careCopy')saveCopy('session-notes-'+today()+'.md',[...data.care].sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(x=>`# ${x.date}\n${x.body}\n\nTaking away: ${x.takeaway||''}\nNext time: ${x.next||''}\n`).join('\n'));
+  else if(b.id==='copyAsk')navigator.clipboard.writeText(ASK).then(()=>toast('Copied. Paste it into a chat in the Claude app.'),()=>toast("Couldn't copy. Ask Claude for your last 14 days of workouts."));
+});
+$('search').addEventListener('input',drawNotes);
+let seen=today();
+setInterval(()=>{if(today()!==seen){seen=today();renderAll()}else drawSky()},60000);
+
+/* ---------- workout routine ---------- */
+let ROUTINE=null;
+fetch('routine.json').then(r=>r.json()).then(r=>{ROUTINE=r;drawRoutine()}).catch(()=>{});
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const plan=()=>{const p=find('routine','main');return p&&ROUTINE?{...ROUTINE.profile,...p}:null};
+const nextMonday=()=>shift(today(),(8-new Date().getDay())%7);
+const suggestion=()=>{const p=plan();return p&&suggestToday(ROUTINE,p,p.startDate,data.workouts,today())};
+const unitOf=e=>e.unit==='seconds'?'sec':'reps';
+const targetLine=e=>`${e.sets} x ${e.target.reps[0]} to ${e.target.reps[1]} ${unitOf(e)}`+(e.target.lb?` at ${e.target.lb} lb`:'');
+const setLine=sets=>{const by=new Map();for(const s of sets){const n=ROUTINE?.exercises[s.ex]?.name||s.ex;by.set(n,[...(by.get(n)||[]),s.reps+(s.lb?' at '+s.lb+' lb':'')])}return[...by].map(([n,v])=>n+': '+v.join(', ')).join('. ')};
+const headline=s=>{
+  const p=plan(),later=p.startDate>today();
+  if(later)return['Starts '+fmtDay(p.startDate),`First up is ${s.workout.name}, about ${s.workout.minutes} minutes.`];
+  return{lift:['Today: '+s.workout.name,`About ${s.workout.minutes} minutes. ${s.workout.say}`],
+    cardio:[`Today: ${s.minutes} minutes of easy cardio`,`${ROUTINE.cardioNote} Next lift is ${s.workout.name}.`],
+    rest:['Today: rest',`Next lift is ${s.workout.name}.`],
+    done:['Done for today',`Nice work. Next is ${s.workout.name}.`]}[s.kind];
+};
+const readDraft=()=>{try{const d=JSON.parse(localStorage.getItem('lifehub-lift'));return d&&d.day===today()?d:null}catch{return null}};
+const drawRoutine=()=>{
+  if(!ROUTINE||!ready.routine||!ready.workouts)return;
+  const p=plan();
+  if(!p){
+    $('trainToday').innerHTML='<button class="plain" data-new="routine" style="margin-top:12px">Set up my routine</button>';
+    $('routine').innerHTML='<div class="card" style="margin-top:18px"><b>Your workout routine is ready</b><p class="soft" style="margin:4px 0 12px">Pick your days and what you have to train with. The hub then suggests each workout and raises the weights as you get stronger.</p><button class="primary" data-new="routine">Set up my routine</button></div>';
+    return;
+  }
+  const s=suggestion(),[big,small]=headline(s),split=getSplit(ROUTINE,p),draft=readDraft();
+  const start=draft?`<button class="primary" data-lift="${esc(draft.dayId)}">Continue workout</button>`:p.startDate<=today()&&s.kind==='lift'?'<button class="primary" data-lift="">Start workout</button>':`<button class="plain" data-lift="">${s.kind==='done'?'See the next one':'Do it today'}</button>`;
+  $('trainToday').innerHTML=`<p style="margin:14px 0 10px"><b>${esc(big)}</b></p><div class="row">${start}</div>`;
+  $('routine').innerHTML=`<div class="card" style="margin-top:18px"><h2 style="margin:0">${esc(big)}</h2><p class="soft" style="margin:4px 0 12px">${esc(small)}</p>
+    <ul class="list" style="background:none;border:0;padding:0;margin-bottom:12px">${s.workout.exercises.map(e=>`<li><span class="open" style="padding:9px 0"><b>${esc(e.name)}</b><small>${esc(targetLine(e))}</small></span></li>`).join('')}</ul>
+    <div class="row">${start}<button class="plain" data-new="routine">Change routine</button></div>
+    <h2>Your week</h2><p class="soft">${esc(split.name)} · ${esc(ROUTINE.phases[s.phase].name)}, week ${s.week}</p>
+    <div class="week" style="margin:10px 0 12px">${DAYS.map((d,i)=>`<span>${d}<b class="${split.weekdays.includes(i)?'hit':''}" style="font-size:13px">${split.weekdays.includes(i)?'Lift':split.cardio.weekdays.includes(i)?'Cardio':'Rest'}</b></span>`).join('')}</div>
+    <p class="soft" style="margin-bottom:8px">Or do another day</p><div class="chips">${split.days.map(d=>`<button data-lift="${esc(d.id)}">${esc(d.name)}</button>`).join('')}</div></div>`;
+};
+SHEETS.routine={title:'My routine',
+  html:()=>{const p=plan()||{...ROUTINE.profile,startDate:nextMonday()};
+    return ROUTINE.guesses.map(g=>g.many?`<div><b>${esc(g.question)}</b><div class="row" style="margin-top:8px">${g.options.map(([k,l])=>`<label style="display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;font-weight:400"><input type="checkbox" name="${g.field}-${k}" value="1" ${p[g.field].includes(k)?'checked':''} style="width:22px;min-height:22px;height:22px;-webkit-appearance:auto;appearance:auto;accent-color:var(--main)">${esc(l)}</label>`).join('')}</div></div>`:pick(g.field,esc(g.question),p[g.field],g.options.map(([a,b])=>[a,esc(b)]))).join('')
+      +field('startDate','First day',p.startDate,'type="date"')+`<p class="soft">${esc(ROUTINE.safety)}</p>`},
+  save:async v=>{
+    const p={startDate:v.startDate||today()};
+    for(const g of ROUTINE.guesses)p[g.field]=g.many?g.options.map(o=>o[0]).filter(k=>v[g.field+'-'+k]):v[g.field];
+    await put('routine','main',p);toast(p.startDate>today()?'Your routine starts '+fmtDay(p.startDate):'Your routine is set');
+  }};
+let lift=null,restTimer=0;
+const stopRest=()=>{clearInterval(restTimer);restTimer=0};
+const rest=(b,sec)=>{
+  stopRest();const end=Date.now()+sec*1000,label=b.dataset.label;
+  for(const o of $('form').querySelectorAll('[data-rest]'))o.textContent=o.dataset.label;
+  const tick=()=>{const n=Math.ceil((end-Date.now())/1000);if(n<=0){stopRest();b.textContent='Rest over. Next set';navigator.vibrate?.(200);setTimeout(()=>b.textContent=label,6000)}else b.textContent='Rest '+Math.floor(n/60)+':'+pad(n%60)};
+  tick();restTimer=setInterval(tick,250);
+};
+const keepDraft=()=>{if(sheet?.kind==='lift')localStorage.setItem('lifehub-lift',JSON.stringify({day:today(),dayId:lift.workout.dayId,began:lift.began,values:values()}))};
+const openLift=dayId=>{
+  const p=plan();if(!p)return;
+  const s=suggestion(),draft=readDraft(),id=dayId||s.workout.dayId;
+  const workout=buildWorkout(ROUTINE,p,id,s.phase,data.workouts,today()),kept=draft?.dayId===id?draft:null;
+  lift={workout,split:p.split,phase:workout.comeback?'learn':s.phase,began:kept?.began||Date.now()};
+  openSheet('lift',null,kept?.values||{},!!kept);
+  if(kept){for(const[k,v]of Object.entries(kept.values)){const el=$('form').elements[k];if(el)el.value=v}}
+  $('sheet').scrollTop=0;
+};
+SHEETS.lift={get title(){return lift.workout.name},
+  html:()=>{const w=lift.workout;return`<p>${esc(w.say)}</p><details style="margin:0"><summary>Warm up first</summary><p class="soft">${w.warmup.map(esc).join('<br>')}</p></details>`
+    +w.exercises.map((e,i)=>`<section class="ex"><h3>${esc(e.name)}</h3><p>${esc(targetLine(e))}</p><p class="soft">${esc(e.target.why)}</p><details><summary>How to do it</summary><p class="soft">${esc(e.how)}</p></details>
+      ${Array.from({length:e.sets},(_,n)=>`<div class="set"><span>Set ${n+1}</span><input name="lb-${i}-${n}" inputmode="decimal" autocomplete="off" aria-label="${esc(e.name)}, set ${n+1}, pounds" placeholder="lb" value="${e.target.lb||''}"><input name="reps-${i}-${n}" inputmode="numeric" autocomplete="off" aria-label="${esc(e.name)}, set ${n+1}, ${unitOf(e)}" placeholder="${unitOf(e)}"></div>`).join('')}
+      <button type="button" class="plain" data-rest="${e.restSec}" data-label="Rest ${e.restSec} seconds">Rest ${e.restSec} seconds</button></section>`).join('')
+    +(w.cardioAfter?`<p class="soft">Finish with ${w.cardioAfter} minutes of easy cardio.</p>`:'')
+    +`<div class="two">${field('minutes','Minutes (blank to use the clock)','','inputmode="numeric" autocomplete="off"')}${pick('effort','Effort','',[['','Skip'],['Easy','Easy'],['Steady','Steady'],['Hard','Hard']])}</div>`+area('note','How it went','','How you felt')},
+  save:async v=>{
+    const sets=[];
+    lift.workout.exercises.forEach((e,i)=>{for(let n=0;n<e.sets;n++){const reps=Math.round(parseFloat(v[`reps-${i}-${n}`])||0);if(reps>0)sets.push({ex:e.ex,reps,lb:Math.max(0,parseFloat(v[`lb-${i}-${n}`])||0)})}});
+    if(!sets.length){const e=new Error('Fill in the reps for at least one set first.');e.say=true;throw e}
+    const clock=Math.round((Date.now()-lift.began)/6e4),b=new Date(lift.began);
+    await put('workouts',null,{type:'Strength',date:today(),time:pad(b.getHours())+':'+pad(b.getMinutes()),minutes:Math.round(parseFloat(v.minutes)||0)||(clock>=5&&clock<=180?clock:lift.workout.minutes),distance:'',effort:v.effort,note:v.note,source:'me',created:Date.now(),
+      plan:{split:lift.split,day:lift.workout.dayId,phase:lift.phase},sets});
+    localStorage.removeItem('lifehub-lift');drawRoutine();toast('Workout saved. Nice work.');
+  }};
+$('form').addEventListener('input',keepDraft);
+
+/* ---------- alerts ---------- */
+const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const installed=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+const pushState=()=>IOS&&!installed?'install':!canPush?'none':Notification.permission==='denied'?'blocked':localStorage.getItem('lifehub-push')==='1'&&Notification.permission==='granted'?'on':'off';
+const bytes=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const subscribe=async()=>{
+  const reg=await navigator.serviceWorker.ready;
+  const {key}=await callHub('key'),want=bytes(key);
+  let sub=await reg.pushManager.getSubscription();
+  const has=sub?.options?.applicationServerKey;
+  if(sub&&has&&String(new Uint8Array(has))!==String(want)){await sub.unsubscribe();sub=null}
+  sub??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:want});
+  const j=sub.toJSON();
+  const {error}=await sb.from('push_subs').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,tz:Intl.DateTimeFormat().resolvedOptions().timeZone},{onConflict:'endpoint'});
+  if(error)throw error;
+  localStorage.setItem('lifehub-push','1');
+};
+const alertsOn=async()=>{
+  // The permission question has to come straight from the tap, before anything slow.
+  const ok=await Notification.requestPermission();
+  if(ok!=='granted'){drawNudge();toast('Alerts stay off until you allow them.');return}
+  try{await subscribe();await callHub('test');toast('Alerts are on. A test is on its way.')}
+  catch(e){console.warn(e);toast("Couldn't turn alerts on. Check your connection and try again.")}
+  drawNudge();
+};
+const alertsOff=async()=>{
+  const sub=await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+  if(sub){await sb.from('push_subs').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}
+  localStorage.removeItem('lifehub-push');drawNudge();
+};
+const INSTALL='Open this page in Safari, tap Share, then Add to Home Screen. Open Life Hub from its new icon to turn on alerts.';
+const drawNudge=()=>{
+  const s=pushState(),el=$('nudge');el.hidden=s==='on'||s==='none'||s==='blocked';
+  el.innerHTML=s==='install'?`<p><b>Put Life Hub on your Home Screen</b><br><span class="soft">${INSTALL}</span></p>`
+    :'<p style="flex:1"><b>Turn on alerts</b><br><span class="soft">Reminders will reach this device, even when the app is closed.</span></p><button class="primary" data-act="alerts">Turn on</button>';
+};
+
+/* ---------- settings ---------- */
+const openSettings=()=>{openSheet('settings');$('save').hidden=true;$('cancel').textContent='Close'};
+SHEETS.settings={title:'Settings',html:()=>{
+  const s=pushState();
+  return`<div><b>Alerts on this device</b><p class="soft" style="margin:4px 0 10px">${{on:'On. Tasks alert at their time, events 30 minutes before, and things with no time at 9 AM.',off:'Off.',install:INSTALL,none:"This browser can't show alerts.",blocked:"Blocked. Allow notifications for Life Hub in this device's settings, then come back."}[s]}</p>
+    <div class="row">${s==='on'?'<button type="button" class="plain" data-act="test">Send a test</button><button type="button" class="plain" data-act="alertsOff">Turn off</button>':s==='off'?'<button type="button" class="primary" data-act="alerts">Turn on</button>':''}</div></div>
+  <div><b>See the hub in your calendar</b><p class="soft" style="margin:4px 0 10px">Adds a Life Hub calendar that stays up to date. It holds names and times only. Keep the link to yourself, because anyone who has it can see them.</p><div class="row"><button type="button" class="plain" data-act="feed">Get the calendar link</button></div><div id="feedOut" class="soft"></div></div>
+  <div><b>Bring things over</b><p class="soft" style="margin:4px 0 10px">Choose the file saved from the first hub. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>
+  <div><b>Account</b><p class="soft" style="margin:4px 0 10px">Signed in as ${esc(me?.email)}</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div></div>`}};
+const ACTS={
+  alerts:async()=>{const inSheet=$('sheet').open;if(inSheet)closeSheet();await alertsOn()},
+  alertsOff:async()=>{await alertsOff();openSettings();toast('Alerts are off on this device.')},
+  test:async()=>{const r=await callHub('test');toast(r.sent?'Sent. It should arrive in a moment.':"No device took the alert. Turn alerts off and on again.")},
+  feed:async()=>{
+    const {token}=await callHub('feed'),url=HUB_URL+'/functions/v1/hub?feed='+token;
+    $('feedOut').innerHTML=`<div class="row" style="margin-top:10px"><a class="plain" style="padding:10px 16px;border-radius:8px;text-decoration:none;color:var(--ink)" href="${esc(url.replace('https:','webcal:'))}">Add to Apple Calendar</a><button type="button" class="plain" data-act="copyFeed" data-url="${esc(url)}">Copy the link</button></div><p style="margin-top:8px">For Google Calendar, copy the link, open Google Calendar on a computer, and choose Other calendars, From URL.</p>`;
+  },
+  copyFeed:async b=>{await navigator.clipboard.writeText(b.dataset.url);toast('Copied')},
+  importFile:async()=>{const f=$('file');f.onchange=()=>f.files[0]&&importFile(f.files[0]);f.click()},
+  out:async()=>{await alertsOff().catch(()=>{});localStorage.removeItem('lifehub-lift');await sb.auth.signOut({scope:'local'});location.reload()}
+};
+const importFile=async file=>{
+  let from;try{from=JSON.parse(await file.text());if(from.app!=='life-hub'||!from.data)throw 0}catch{toast("That isn't a Life Hub file.");return}
+  if(!NAMES.every(n=>ready[n])){toast('Still loading. Try again in a moment.');return}
+  let added=0,kept=0;
+  try{
+    for(const n of NAMES)for(const{id,...body}of from.data[n]||[]){
+      if(!id||find(n,id)){kept++;continue}
+      await put(n,String(id),body);added++;
+    }
+    closeSheet();toast(`Brought over ${added}`+(kept?`, ${kept} were already here`:''));
+  }catch{toast(`Stopped after ${added}. Choose the file again to finish.`)}
+};
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.rest)return rest(b,+b.dataset.rest);
+  const act=ACTS[b.dataset.act];if(!act)return;
+  b.disabled=true;
+  try{await act(b)}catch(err){toast(err.message||'Something went wrong. Try again.')}finally{b.disabled=false}
+});
+
+/* ---------- signing in ---------- */
+const gate=code=>{
+  const setup=code!==null;
+  $('app').hidden=true;$('gate').hidden=false;
+  $('gate').innerHTML=`<img src="icons/192.png" alt=""><h1>${setup?'Set up Life Hub':'Life Hub'}</h1><p class="soft">${setup?'Make the one account that can open this hub.':'Private. Sign in to open it.'}</p>
+  <form novalidate>${setup?field('code','Setup code',code,'autocomplete="off" autocapitalize="off"')+field('name','What should it call you?','','autocomplete="given-name"'):''}${field('email','Email','','type="email" autocomplete="username" inputmode="email"')}${field('password','Password','',`type="password" autocomplete="${setup?'new-password':'current-password'}"`)}${setup?'<p class="soft">At least 10 characters. Let your phone suggest and save one.</p>':''}
+  <p class="late" id="gateErr" role="alert" hidden></p><button class="primary">${setup?'Create my account':'Sign in'}</button><button type="button" class="plain" id="gateSwap">${setup?'I already have an account':'I have a setup code'}</button></form>`;
+  $('gateSwap').onclick=()=>gate(setup?null:'');
+  $('gate').querySelector('form').onsubmit=async e=>{
+    e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f)),btn=f.querySelector('.primary'),err=t=>{$('gateErr').textContent=t;$('gateErr').hidden=false};
+    const email=v.email.trim().toLowerCase();btn.disabled=true;
+    try{
+      if(setup)await callHub('claim',{...v,email,tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
+      const {error}=await sb.auth.signInWithPassword({email,password:v.password});
+      if(error)throw new Error(error.status===400?"That email and password don't match.":"Couldn't sign in. Check your connection and try again.");
+      history.replaceState(null,'','#today');open();
+    }catch(x){err(x.message);btn.disabled=false}
+  };
+};
+const open=async()=>{
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){const m=location.hash.match(/^#setup=([\w-]+)$/);return gate(m?m[1]:null)}
+  me=session.user;$('gate').hidden=true;$('gate').innerHTML='';$('app').hidden=false;
+  go(location.hash.slice(1)||'today');renderAll();drawNudge();connect();
+  if(pushState()==='on')subscribe().catch(()=>{}); // keeps this device's address and time zone fresh
+};
+sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&me)location.reload()});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+open();
