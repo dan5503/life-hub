@@ -9,6 +9,7 @@ This repository holds only the app's code. Everything a person saves lives in a 
 - `supabase/migrations/`: the database, in order.
 - `supabase/functions/hub/`: makes the owner's account from a setup code, sends alerts, and serves the calendar feed. Deploy it with JWT checking off, because it does its own.
 - `supabase/functions/mail/`: reads the owner's personal Gmail, iCloud and Yahoo inboxes with app passwords kept in the encrypted vault. It never sends, moves or marks mail. Deploy it with JWT checking off too.
+- `supabase/functions/health/`: takes Apple Watch workouts and daily health numbers from the Health Auto Export app on the owner's phone, using a key made in Settings. Deploy it with JWT checking off too.
 - `tests/`: `npm install`, then `npm test`
 
 ## How alerts work
