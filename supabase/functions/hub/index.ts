@@ -1,6 +1,8 @@
 // The hub's one server function: makes the owner's account, and sends alerts.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import ICAL from "npm:ical.js@2.2.1";
+import { expand, fetchCalendar } from "./calendar.js";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -101,6 +103,23 @@ const feed = async (token: string) => {
   return new Response([...lines, "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n", { headers: { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store" } });
 };
 
+// Events from the calendars the owner added in Settings. Read fresh each time, never stored.
+const calendars = async (user: string, from: string, tz: string) => {
+  if (!/^\d{4}-\d\d-\d\d$/.test(from)) throw new Error("bad date");
+  const { data } = await db.from("docs").select("data").eq("user_id", user).eq("coll", "settings").eq("id", "calendars").maybeSingle();
+  const list: { name: string; url: string }[] = (data?.data?.list ?? []).slice(0, 10), failed: string[] = [];
+  const events = (await Promise.all(list.map(async (c) => {
+    try {
+      return expand(ICAL, await fetchCalendar(c.url), from, 60, tz).map((e) => ({ ...e, from: c.name }));
+    } catch (e) {
+      console.warn("calendar failed:", (e as Error).message);
+      failed.push(c.name);
+      return [];
+    }
+  }))).flat();
+  return { events, failed };
+};
+
 const claim = async (b: Record<string, string>) => {
   const email = String(b.email ?? "").trim().toLowerCase(), password = String(b.password ?? ""), code = String(b.code ?? "").trim();
   if (!(await rpc("hub_code", { code, burn: false }))) return reply({ error: "That setup code isn't right, or it has expired." }, 403);
@@ -137,6 +156,7 @@ Deno.serve(async (req) => {
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
     const { data } = await db.auth.getUser(token);
     if (!data.user) return reply({ error: "Sign in first" }, 401);
+    if (b.action === "calendar") return reply(await calendars(data.user.id, String(b.from), String(b.tz)));
     const c = await config();
     if (b.action === "feed") return reply({ token: c.feed_token });
     if (b.action === "key") return reply({ key: c.vapid_public });

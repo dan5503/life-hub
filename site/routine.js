@@ -8,11 +8,26 @@ const lifted = (logs, today) => logs.filter(l => l.plan && l.date <= today).sort
 
 export const getSplit = (routine, profile) => routine.splits.find(s => s.id === profile.split);
 
+/** Rolling splits: which sessions of the current round are done, and how many rounds are finished.
+ *  Nothing expires. Sessions can be done in any order, and a round ends once all of them are done. */
+export function roundOf(split, logs, today) {
+  const done = new Set(); let rounds = 0;
+  for (const l of lifted(logs, today).reverse()) {
+    if (l.plan.split !== split.id || !split.days.some(d => d.id === l.plan.day)) continue;
+    done.add(l.plan.day);
+    if (done.size === split.days.length) { rounds++; done.clear(); }
+  }
+  return { rounds, done: [...done], left: split.days.filter(d => !done.has(d.id)).map(d => d.id) };
+}
+
 /** Program week for a start date. After the easy week it loops back to week 2. */
 export function weekOf(routine, startDate, today, profile = routine.profile) {
+  return phaseAt(routine, Math.max(1, Math.floor(daysBetween(startDate, today) / 7) + 1), profile);
+}
+
+function phaseAt(routine, week, profile) {
   const last = Math.max(...Object.values(routine.phases).flatMap(p => p.weeks));
   const from = routine.repeatFromWeek;
-  let week = Math.max(1, Math.floor(daysBetween(startDate, today) / 7) + 1);
   if (profile.experience === 'regular') week++; // skips the learning week
   if (week > last) week = from + (week - from) % (last - from + 1);
   const phase = Object.keys(routine.phases).find(k => routine.phases[k].weeks.includes(week));
@@ -63,6 +78,7 @@ export function buildWorkout(routine, profile, dayId, phase, logs = [], today) {
   const goal = routine.goals[profile.goal], last = today && lifted(logs, today)[0];
   const comeback = !!last && daysBetween(last.date, today) >= routine.rules.comebackAfterDays;
   const p = routine.phases[comeback ? 'learn' : phase];
+  if (day.items) return buildSession(day, profile, comeback ? 'learn' : phase, comeback);
   const seen = new Set(), exercises = [];
   for (const slot of day.slots) {
     const ex = pickExercise(routine, profile, slot.move);
@@ -76,13 +92,32 @@ export function buildWorkout(routine, profile, dayId, phase, logs = [], today) {
       restSec: slot.main && goal.mainRestSec || slot.restSec, target: nextTarget(routine, ex, reps, logs, { phase, comeback }) });
   }
   const seconds = exercises.reduce((n, e) => n + e.sets * (40 + e.restSec) + 60, 360);
-  return { dayId, name: day.name, phase, comeback, say: p.say, repsLeft: p.repsLeft, warmup: routine.warmup,
-    minutes: Math.round(seconds / 300) * 5, cardioAfter: split.cardio.afterLifting[comeback ? 'learn' : phase], exercises };
+  return { dayId, name: day.name, kind: 'lift', phase, comeback, say: p.say, repsLeft: p.repsLeft, warmup: routine.warmup,
+    minutes: Math.round(seconds / 300) * 5, cardioAfter: split.cardio?.afterLifting[comeback ? 'learn' : phase] || 0, finish: split.finish, exercises };
 }
 
-/** What to do today: {kind: 'lift' | 'cardio' | 'rest' | 'done', workout, minutes}. workout is always the next one in line. */
+/** Dynamic, mobility and cardio days: a checklist rather than sets and weights. */
+function buildSession(day, profile, phase, comeback) {
+  const items = day.items.map(i => {
+    const area = (profile.avoid || []).find(a => i.gentle[a]);
+    const name = area ? i.gentle[area] : i[profile.equipment] || i.name;
+    return { name, how: name === i.name ? i.how : '', dose: i.dose[phase] };
+  });
+  return { dayId: day.id, name: day.name, kind: day.kind, phase, comeback, say: day.say, minutes: day.minutes[phase], items };
+}
+
+/** What to do today: {kind: 'lift' | 'dynamic' | 'mobility' | 'cardio' | 'rest' | 'done', workout, minutes}.
+ *  workout is always the next one in line. Rolling splits also return round: {rounds, done, left}. */
 export function suggestToday(routine, profile, startDate, logs, today) {
-  const split = getSplit(routine, profile), { week, phase } = weekOf(routine, startDate, today, profile);
+  const split = getSplit(routine, profile);
+  if (split.rolling) {
+    // Rounds, not calendar weeks, move the program on, so missed days never skip a step.
+    const round = roundOf(split, logs, today), at = phaseAt(routine, round.rounds + 1, profile);
+    const workout = buildWorkout(routine, profile, round.left[0], at.phase, logs, today);
+    const doneToday = logs.some(l => l.date === today && l.plan?.split === split.id);
+    return { ...at, round, workout, kind: doneToday ? 'done' : workout.kind, minutes: workout.minutes };
+  }
+  const { week, phase } = weekOf(routine, startDate, today, profile);
   const mine = lifted(logs, today).filter(l => l.plan.split === split.id);
   const at = mine.length ? split.days.findIndex(d => d.id === mine[0].plan.day) : -1;
   const workout = buildWorkout(routine, profile, split.days[(at + 1) % split.days.length].id, phase, logs, today);

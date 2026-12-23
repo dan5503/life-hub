@@ -1,1 +1,1 @@
-{"type":"module"}
+{"type":"module","private":true,"scripts":{"test":"node --test tests/routine.test.js tests/calendar.test.js"},"devDependencies":{"ical.js":"2.2.1"}}

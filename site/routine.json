@@ -1,12 +1,12 @@
 {
- "version": 1,
+ "version": 2,
  "updated": "2026-12-23",
  "weightUnit": "lb",
  "weekdayNumbers": "0 is Sunday, 6 is Saturday",
  "profile": {
-  "split": "full-3",
+  "split": "daily-7",
   "goal": "all-round",
-  "experience": "new",
+  "experience": "regular",
   "equipment": "gym",
   "avoid": []
  },
@@ -15,6 +15,10 @@
    "field": "split",
    "question": "How many days a week can you lift?",
    "options": [
+    [
+     "daily-7",
+     "Every day, and missed ones roll over"
+    ],
     [
      "full-2",
      "2"
@@ -448,6 +452,20 @@
    "unit": "reps",
    "stepLb": 5,
    "how": "Handles level with mid-chest, shoulder blades back, press without locking hard."
+  },
+  "barbell-bench": {
+   "name": "Barbell bench press",
+   "equipment": "gym",
+   "muscles": [
+    "chest"
+   ],
+   "helps": [
+    "triceps",
+    "shoulders"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Shoulder blades back, feet planted, lower to mid-chest, press up. Use safety bars or a spotter."
   },
   "dumbbell-bench": {
    "name": "Dumbbell bench press",
@@ -892,12 +910,13 @@
   },
   "chest": {
    "label": "Chest press",
-   "gym": "chest-press",
+   "gym": "barbell-bench",
    "dumbbells": "dumbbell-bench",
    "home": "push-up",
    "gentle": {
     "shoulder": "neutral-press"
-   }
+   },
+   "starter": "chest-press"
   },
   "chest-2": {
    "label": "Incline press",
@@ -985,6 +1004,485 @@
   }
  },
  "splits": [
+  {
+   "id": "daily-7",
+   "name": "Every day, rolling",
+   "daysPerWeek": 7,
+   "rolling": true,
+   "who": "You train most days and mix lifting, dynamic work, mobility and cardio",
+   "finish": "Finish with 5 minutes of mobility: hip flexor stretch, upper back rotation, deep squat hold.",
+   "days": [
+    {
+     "id": "daily-lower-a",
+     "name": "Lower, heavy",
+     "slots": [
+      {
+       "move": "squat-2",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        5,
+        8
+       ],
+       "restSec": 150
+      },
+      {
+       "move": "hinge",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        6,
+        10
+       ],
+       "restSec": 150
+      },
+      {
+       "move": "lunge",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "calves",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "plank",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        20,
+        45
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "daily-upper-a",
+     "name": "Upper, heavy",
+     "slots": [
+      {
+       "move": "chest",
+       "main": true,
+       "sets": 4,
+       "reps": [
+        5,
+        8
+       ],
+       "restSec": 150
+      },
+      {
+       "move": "row",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        6,
+        10
+       ],
+       "restSec": 150
+      },
+      {
+       "move": "shoulders",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        6,
+        10
+       ],
+       "restSec": 150
+      },
+      {
+       "move": "pulldown",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "biceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "triceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "daily-dynamic",
+     "name": "Dynamic",
+     "kind": "dynamic",
+     "minutes": {
+      "learn": 25,
+      "build": 35,
+      "push": 40,
+      "easy": 25
+     },
+     "say": "Fast and crisp. Stop a set when you slow down, not when you are worn out.",
+     "items": [
+      {
+       "name": "Squat jump or box jump",
+       "how": "Jump tall, land softly, reset before the next one.",
+       "dose": {
+        "learn": "2 sets of 4",
+        "build": "3 sets of 5",
+        "push": "4 sets of 5",
+        "easy": "2 sets of 4"
+       },
+       "gentle": {
+        "knee": "Fast step-up on a low step",
+        "back": "Fast step-up on a low step"
+       }
+      },
+      {
+       "name": "Kettlebell swing",
+       "how": "Snap your hips, arms loose, flat back. Use a dumbbell if that is what you have.",
+       "home": "Fast glute bridge",
+       "dose": {
+        "learn": "2 sets of 10",
+        "build": "4 sets of 12",
+        "push": "5 sets of 12",
+        "easy": "2 sets of 10"
+       },
+       "gentle": {
+        "back": "Fast glute bridge"
+       }
+      },
+      {
+       "name": "Medicine ball slam",
+       "how": "Reach tall, slam it down hard, pick it up with a flat back.",
+       "home": "Mountain climber, 20 seconds a set",
+       "dumbbells": "Mountain climber, 20 seconds a set",
+       "dose": {
+        "learn": "2 sets of 6",
+        "build": "3 sets of 8",
+        "push": "4 sets of 8",
+        "easy": "2 sets of 6"
+       },
+       "gentle": {
+        "shoulder": "Fast march on the spot, 20 seconds a set",
+        "back": "Fast march on the spot, 20 seconds a set"
+       }
+      },
+      {
+       "name": "Farmer carry",
+       "how": "Heavy weights at your sides, tall posture, steady steps.",
+       "home": "Loaded backpack carry",
+       "dose": {
+        "learn": "2 walks of 40 steps",
+        "build": "3 walks of 40 steps",
+        "push": "4 walks of 40 steps",
+        "easy": "2 walks of 40 steps"
+       },
+       "gentle": {}
+      },
+      {
+       "name": "Intervals: 30 seconds hard, 60 seconds easy",
+       "how": "Bike, rower, hill or fast feet on the spot.",
+       "dose": {
+        "learn": "4 rounds",
+        "build": "6 rounds",
+        "push": "8 rounds",
+        "easy": "4 rounds"
+       },
+       "gentle": {
+        "knee": "Intervals on a bike or rower: 30 seconds hard, 60 seconds easy"
+       }
+      }
+     ]
+    },
+    {
+     "id": "daily-mobility",
+     "name": "Mobility and an easy walk",
+     "kind": "mobility",
+     "minutes": {
+      "learn": 35,
+      "build": 45,
+      "push": 45,
+      "easy": 35
+     },
+     "say": "This is your recovery day. It should leave you fresher than you started.",
+     "items": [
+      {
+       "name": "Cat-cow",
+       "how": "Round and arch your back slowly.",
+       "dose": {
+        "learn": "8 slow reps",
+        "build": "8 slow reps",
+        "push": "8 slow reps",
+        "easy": "8 slow reps"
+       },
+       "gentle": {}
+      },
+      {
+       "name": "Stretch lunge with a twist",
+       "how": "Long lunge, hand down, reach the other arm to the ceiling.",
+       "dose": {
+        "learn": "5 each side",
+        "build": "5 each side",
+        "push": "5 each side",
+        "easy": "5 each side"
+       },
+       "gentle": {}
+      },
+      {
+       "name": "Hip flexor stretch",
+       "how": "Half kneeling, squeeze the back glute, shift forward.",
+       "dose": {
+        "learn": "45 seconds each side",
+        "build": "45 seconds each side",
+        "push": "45 seconds each side",
+        "easy": "45 seconds each side"
+       },
+       "gentle": {}
+      },
+      {
+       "name": "90/90 hip switches",
+       "how": "Sit with both knees bent, rotate side to side.",
+       "dose": {
+        "learn": "8 each side",
+        "build": "8 each side",
+        "push": "8 each side",
+        "easy": "8 each side"
+       },
+       "gentle": {}
+      },
+      {
+       "name": "Deep squat hold",
+       "how": "Heels down, hold a door frame if you need to.",
+       "dose": {
+        "learn": "2 holds of 45 seconds",
+        "build": "2 holds of 45 seconds",
+        "push": "2 holds of 45 seconds",
+        "easy": "2 holds of 45 seconds"
+       },
+       "gentle": {
+        "knee": "Supported half squat hold"
+       }
+      },
+      {
+       "name": "Knee-to-wall ankle rocks",
+       "how": "Front knee toward the wall, heel stays down.",
+       "dose": {
+        "learn": "10 each side",
+        "build": "10 each side",
+        "push": "10 each side",
+        "easy": "10 each side"
+       },
+       "gentle": {}
+      },
+      {
+       "name": "Upper back rotation",
+       "how": "On your side, knees bent, open your top arm behind you.",
+       "dose": {
+        "learn": "8 each side",
+        "build": "8 each side",
+        "push": "8 each side",
+        "easy": "8 each side"
+       },
+       "gentle": {}
+      },
+      {
+       "name": "Doorway chest stretch",
+       "how": "Forearms on the frame, step through gently.",
+       "dose": {
+        "learn": "45 seconds",
+        "build": "45 seconds",
+        "push": "45 seconds",
+        "easy": "45 seconds"
+       },
+       "gentle": {}
+      },
+      {
+       "name": "Easy walk",
+       "how": "Slow enough to chat.",
+       "dose": {
+        "learn": "15 minutes",
+        "build": "25 minutes",
+        "push": "25 minutes",
+        "easy": "15 minutes"
+       },
+       "gentle": {}
+      }
+     ]
+    },
+    {
+     "id": "daily-lower-b",
+     "name": "Lower, volume",
+     "slots": [
+      {
+       "move": "squat",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "glutes",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "hamstrings",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "calves",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "dead-bug",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "daily-upper-b",
+     "name": "Upper, volume",
+     "slots": [
+      {
+       "move": "pulldown",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "chest-2",
+       "main": true,
+       "sets": 4,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "row",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "side-shoulders",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        12,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "triceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "biceps",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 75
+      }
+     ]
+    },
+    {
+     "id": "daily-cardio",
+     "name": "Steady cardio",
+     "kind": "cardio",
+     "minutes": {
+      "learn": 30,
+      "build": 45,
+      "push": 55,
+      "easy": 30
+     },
+     "say": "Any kind you like, at a pace where you can talk but not sing.",
+     "items": [
+      {
+       "name": "Run, bike, row, swim or incline walk",
+       "how": "Keep it steady.",
+       "dose": {
+        "learn": "30 minutes",
+        "build": "45 minutes",
+        "push": "55 minutes",
+        "easy": "30 minutes"
+       },
+       "gentle": {
+        "knee": "Bike, swim or flat walk"
+       }
+      }
+     ]
+    }
+   ]
+  },
   {
    "id": "full-2",
    "name": "Full body, 2 days",

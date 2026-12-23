@@ -8,7 +8,7 @@ This repository holds only the app's code. Everything a person saves lives in a 
   - `app.js` is the screens, `store.js` the database, `sw.js` offline opening and alerts, `routine.js` and `routine.json` the workout plan.
 - `supabase/migrations/`: the database, in order.
 - `supabase/functions/hub/`: makes the owner's account from a setup code, sends alerts, and serves the calendar feed. Deploy it with JWT checking off, because it does its own.
-- `tests/`: `node --test tests/routine.test.js`
+- `tests/`: `npm install`, then `npm test`
 
 ## How alerts work
 Once a minute the database checks for things that are due (`private.due`). If there are any, it calls the hub function, which sends them to each device that turned alerts on. iPhones and iPads need the app on the Home Screen first.

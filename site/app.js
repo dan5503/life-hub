@@ -1,4 +1,4 @@
-import {suggestToday,buildWorkout,getSplit} from './routine.js';
+import {suggestToday,buildWorkout,getSplit,roundOf} from './routine.js';
 import {openDb,sb,callHub,HUB_URL} from './store.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -34,7 +34,7 @@ const nextDate=(day,repeat)=>{
 };
 
 /* ---------- saved data ---------- */
-const NAMES=['items','notes','workouts','calm','care','days','routine'];
+const NAMES=['items','notes','workouts','calm','care','days','routine','settings'];
 const data=Object.fromEntries(NAMES.map(n=>[n,[]]));
 const ready={};
 let db=null,me=null;
@@ -59,8 +59,8 @@ const connect=()=>{
 
 /* ---------- toast ---------- */
 let toastTimer;
-const toast=(text,undo)=>{
-  const [s,b]=$('toast').children;s.textContent=text;b.hidden=!undo;
+const toast=(text,undo,label='Undo')=>{
+  const [s,b]=$('toast').children;s.textContent=text;b.hidden=!undo;b.textContent=label;
   b.onclick=()=>{$('toast').hidden=true;undo().catch(failed)};
   $('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,undo?8000:4500);
 };
@@ -93,11 +93,25 @@ $('quick').onsubmit=async e=>{
   }catch{if(!box.value)box.value=raw;failed()}
 };
 
+/* ---------- events from your own calendars, read only ---------- */
+let cal=[],calAt=0;
+const withCal=()=>cal.length?[...data.items,...cal]:data.items;
+const loadCal=async(force)=>{
+  if(!ready.settings||(!force&&Date.now()-calAt<15*6e4))return[];
+  calAt=Date.now();
+  const list=find('settings','calendars')?.list||[];
+  const r=list.length?await callHub('calendar',{from:today(),tz:Intl.DateTimeFormat().resolvedOptions().timeZone}):{events:[],failed:[]};
+  cal=r.events.map(e=>({kind:'event',cal:e.from,title:e.title,date:e.date,time:e.time,note:e.place}));
+  drawToday();drawPlan();return r.failed;
+};
+addEventListener('visibilitychange',()=>{if(me&&document.visibilityState==='visible')loadCal().catch(()=>{calAt=0})});
+
 /* ---------- drawing ---------- */
 const FROM={email:'From email',video:'From a saved video',text:'From a text'};
 const byWhen=(a,b)=>((a.date||'9999')+(a.time||'99')).localeCompare((b.date||'9999')+(b.time||'99'));
 const list=rows=>'<ul class="list">'+rows.join('')+'</ul>';
 const itemRow=(x,bare)=>{
+  if(x.cal)return`<li><span class="tick cal" aria-hidden="true"><i></i></span><span class="open"><b>${esc(x.title)}</b><small>${esc([bare?fmtTime(x.time):when(x),x.note,x.cal].filter(Boolean).join(' · '))}</small></span></li>`;
   const late=x.kind!=='event'&&!x.done&&x.date&&x.date<today();
   const w=bare&&!late?fmtTime(x.time):when(x);
   const meta=[x.kind==='event'?'Event':'',x.repeat?'Repeats '+x.repeat:'',FROM[x.source]||''].filter(Boolean).join(' · ');
@@ -115,14 +129,14 @@ const drawSky=()=>{
   const at=hour=>{const t=Math.min(1,Math.max(0,(hour-6)/16));return[20+360*t,122-244*t*(1-t)]};
   const place=(el,[x,y])=>{el.setAttribute('cx',x);el.setAttribute('cy',y)};
   place($('sun'),at(h));
-  const timed=data.items.filter(x=>!x.done&&x.date===today()&&/^\d\d:\d\d$/.test(x.time||'')).sort(byWhen);
+  const timed=withCal().filter(x=>!x.done&&x.date===today()&&/^\d\d:\d\d$/.test(x.time||'')).sort(byWhen);
   $('dots').innerHTML=timed.map(x=>{const[a,b]=at(+x.time.slice(0,2)+x.time.slice(3)/60);return`<circle cx="${a}" cy="${b}" r="3.5" fill="#fff"/>`}).join('');
   const n=timed.find(x=>x.time>=nowTime());
   const left=data.items.filter(x=>!x.done&&!isPast(x)&&x.date&&x.date<=today()).length;
   $('next').textContent=n?`Next: ${n.title} at ${fmtTime(n.time)}`:left?`${left} ${left===1?'thing':'things'} for today`:'Nothing pressing right now';
 };
 const drawTiles=()=>{
-  const t=today(),open=data.items.filter(x=>!x.done&&x.date&&!isPast(x)),ws=shift(t,-new Date().getDay()),late=open.filter(x=>x.date<t).length;
+  const t=today(),open=withCal().filter(x=>!x.done&&x.date&&!isPast(x)),ws=shift(t,-new Date().getDay()),late=open.filter(x=>x.date<t).length;
   $('tiles').innerHTML=[[open.filter(x=>x.date===t).length,'Today','plan'],[late,'Still open','plan'],[open.filter(x=>x.date>t&&x.date<=shift(t,7)).length,'Upcoming','plan'],[data.workouts.filter(x=>x.date>=ws&&x.date<=t).length,'Workouts','move']]
     .map(([n,l,k])=>`<button class="tile ${l==='Still open'&&n?'hot':''}" data-tab="${k}"><b>${n}</b>${l}</button>`).join('');
 };
@@ -137,7 +151,7 @@ const drawReset=()=>{ // one of your own calming things, a different one each da
 };
 const drawToday=()=>{
   drawSky();drawTiles();drawTraining();
-  const t=today(),open=data.items.filter(x=>!x.done&&!isPast(x)&&x.date).sort(byWhen);
+  const t=today(),open=withCal().filter(x=>!x.done&&!isPast(x)&&x.date).sort(byWhen);
   const needs=open.filter(x=>x.date<t);
   $('needs').hidden=!needs.length;$('needsList').innerHTML=list(needs.map(x=>itemRow(x)));
   const plate=[...open.filter(x=>x.date===t),...data.items.filter(x=>x.done&&x.doneOn===t)];
@@ -180,7 +194,7 @@ const drawPlan=()=>{
   $('planTabs').innerHTML=[['next','Coming up'],['some','Someday'],['done','Done']].map(([k,l])=>`<button data-plan="${k}" aria-pressed="${planTab===k}">${l}</button>`).join('');
   const all=data.items;let html;
   if(planTab==='next'){
-    const open=all.filter(x=>!x.done&&x.date&&!isPast(x)).sort(byWhen),groups=new Map();
+    const open=withCal().filter(x=>!x.done&&x.date&&!isPast(x)).sort(byWhen),groups=new Map();
     for(const x of open){const k=x.date<today()?'Still open':fmtDay(x.date);groups.set(k,[...(groups.get(k)||[]),x])}
     html=[...groups].map(([k,v])=>`<section><h2>${esc(k)}</h2>`+list(v.map(x=>itemRow(x,true)))+'</section>').join('');
   }else{
@@ -220,9 +234,9 @@ const drawCare=()=>{
   $('care').hidden=!careOpen;
   $('care').innerHTML=careOpen?`<div class="row" style="margin-top:12px"><button class="primary" data-new="care">New session note</button>${data.care.length?'<button class="plain" id="careCopy">Save a copy</button>':''}</div><div class="cards">`+[...data.care].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>noteCard('care',{id:x.id,body:[x.body,x.takeaway&&'Taking away: '+x.takeaway,x.next&&'Next time: '+x.next].filter(Boolean).join('\n')},fmtDay(x.date),'')).join('')+'</div>':'';
 };
-const DRAW={routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawMove();drawTiles();drawTraining();drawRoutine()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:drawDay};
+const DRAW={settings:()=>{loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawMove();drawTiles();drawTraining();drawRoutine()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:drawDay};
 const render=name=>DRAW[name]();
-const renderAll=()=>NAMES.forEach(render);
+const renderAll=()=>NAMES.forEach(n=>n==='settings'||render(n));
 
 /* ---------- tabs ---------- */
 const TABS=[['today','Today','<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/>'],['plan','Plan','<rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 2.800V6M16 2.800V6"/>'],['notes','Notes','<path d="M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 12.500h6M9 16h4"/>'],['move','Move','<path d="M3 12h2M19 12h2M6.500 7.500v9M17.500 7.500v9M9 5.500v13M15 5.500v13M9 12h6"/>'],['calm','Calm','<path d="M12 20c-5-2-8-5.500-8-10 3 0 6 1.500 8 5 2-3.500 5-5 8-5 0 4.500-3 8-8 10zM12 15c-2.500-3.500-2.500-7.500 0-11.500 2.500 4 2.500 8 0 11.500z"/>']];
@@ -295,22 +309,23 @@ $('form').onsubmit=async e=>{
       if(!ready.workouts){throw new Error('loading')}
       const found=readWorkouts(v.text);
       if(!found.length){complain('No workouts found. Each line should start with a day like 2026-12-22.');return}
-      const lifting=x=>/strength|weight|functional|core/i.test(x.type);let merged=0;
+      let merged=0;
       for(const x of [...found]){
-        const mine=data.workouts.find(w=>w.plan&&w.date===x.date&&!w.watch);
-        if(lifting(x)&&mine){found.splice(found.indexOf(x),1);merged++;await put('workouts',mine.id,{...strip(mine),minutes:x.minutes||mine.minutes,time:x.time||mine.time,watch:true})}
-        else if(lifting(x)&&data.workouts.some(w=>w.plan&&w.watch&&w.date===x.date&&w.time===x.time))found.splice(found.indexOf(x),1);
+        const mine=data.workouts.find(w=>w.plan&&w.date===x.date&&!w.watch&&kindOf(w.type)===kindOf(x.type));
+        if(mine){found.splice(found.indexOf(x),1);merged++;await put('workouts',mine.id,{...strip(mine),minutes:x.minutes||mine.minutes,time:x.time||mine.time,watch:true})}
+        else if(data.workouts.some(w=>w.watch&&w.date===x.date&&w.time===x.time))found.splice(found.indexOf(x),1);
       }
       const key=x=>[x.date,x.time,String(x.type).toLowerCase(),+x.minutes||0].join(),have=new Set(data.workouts.map(key));
       const fresh=found.filter(x=>!have.has(key(x))&&have.add(key(x)));
-      for(const x of fresh)await put('workouts',null,x);
-      closeSheet();toast(`Added ${fresh.length}, skipped ${found.length-fresh.length} already here`+(merged?`, matched ${merged} to your plan`:''));return;
+      for(const x of fresh)x.id=await put('workouts',null,x);
+      closeSheet();if(!offerCount(fresh,'Added '+fresh.length))toast(`Added ${fresh.length}, skipped ${found.length-fresh.length} already here`+(merged?`, matched ${merged} to your plan`:''));return;
     }
     if(s.save){await s.save(v);if(sheet===now)closeSheet();return}
     const body={source:'me',link:'',created:Date.now(),...strip(orig),...s.clean(v,orig)};
     if(kind==='notes')body.updated=Date.now();
-    await put(kind,id,body);
+    const saved=await put(kind,id,body);
     if(sheet===now)closeSheet();
+    if(kind==='workouts'&&!id&&offerCount([{...body,id:saved}],'Saved'))return;
     toast(kind==='items'&&!id?(body.date?'Added for '+when(body):'Added to Someday'):'Saved');
   }catch(err){if(sheet===now)complain(err.say?err.message:"That didn't save. Your words are still here, so try again.")}
   finally{if(sheet===now&&$('save')){btn.disabled=false;btn.textContent='Save'}}
@@ -375,47 +390,64 @@ setInterval(()=>{if(today()!==seen){seen=today();renderAll()}else drawSky()},600
 let ROUTINE=null;
 fetch('routine.json').then(r=>r.json()).then(r=>{ROUTINE=r;drawRoutine()}).catch(()=>{});
 const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-const plan=()=>{const p=find('routine','main');return p&&ROUTINE?{...ROUTINE.profile,...p}:null};
+const plan=()=>ROUTINE&&{...ROUTINE.profile,startDate:today(),...find('routine','main')};
 const nextMonday=()=>shift(today(),(8-new Date().getDay())%7);
 const suggestion=()=>{const p=plan();return p&&suggestToday(ROUTINE,p,p.startDate,data.workouts,today())};
+const TYPE={lift:'Strength',dynamic:'Dynamic',mobility:'Mobility',cardio:'Cardio'};
+// Which kind of session a logged workout looks like, from its name.
+const kindOf=type=>/strength|weight|lift|core/i.test(type)?'lift':/hiit|interval|functional|plyo|cross|dynamic|circuit/i.test(type)?'dynamic':/yoga|stretch|mobility|pilates|flexib/i.test(type)?'mobility':/run|walk|hik|cycl|bik|swim|row|cardio|ellip|stair/i.test(type)?'cardio':'';
+// A workout done outside the plan can still move the round on, if you say so.
+const offerCount=(entries,said)=>{
+  const p=plan(),split=p&&getSplit(ROUTINE,p);if(!split?.rolling)return false;
+  const left=roundOf(split,data.workouts,today()).left,hits=[];
+  for(const x of entries){
+    const kind=kindOf(x.type),day=kind!=='lift'&&kind&&x.minutes>=15&&split.days.find(d=>d.kind===kind&&left.includes(d.id)&&!hits.some(h=>h.day===d.id));
+    if(day)hits.push({id:x.id,day:day.id,name:day.name});
+  }
+  if(!hits.length)return false;
+  toast(`${said}. Count it toward your round?`,async()=>{
+    const phase=suggestion().phase;
+    for(const h of hits){const x=find('workouts',h.id);if(x)await put('workouts',h.id,{...strip(x),plan:{split:split.id,day:h.day,phase},sets:[]})}
+    toast('Counted as '+hits.map(h=>h.name.toLowerCase()).join(' and '));
+  },'Count it');
+  return true;
+};
 const unitOf=e=>e.unit==='seconds'?'sec':'reps';
 const targetLine=e=>`${e.sets} x ${e.target.reps[0]} to ${e.target.reps[1]} ${unitOf(e)}`+(e.target.lb?` at ${e.target.lb} lb`:'');
 const setLine=sets=>{const by=new Map();for(const s of sets){const n=ROUTINE?.exercises[s.ex]?.name||s.ex;by.set(n,[...(by.get(n)||[]),s.reps+(s.lb?' at '+s.lb+' lb':'')])}return[...by].map(([n,v])=>n+': '+v.join(', ')).join('. ')};
 const headline=s=>{
-  const p=plan(),later=p.startDate>today();
-  if(later)return['Starts '+fmtDay(p.startDate),`First up is ${s.workout.name}, about ${s.workout.minutes} minutes.`];
-  return{lift:['Today: '+s.workout.name,`About ${s.workout.minutes} minutes. ${s.workout.say}`],
-    cardio:[`Today: ${s.minutes} minutes of easy cardio`,`${ROUTINE.cardioNote} Next lift is ${s.workout.name}.`],
-    rest:['Today: rest',`Next lift is ${s.workout.name}.`],
-    done:['Done for today',`Nice work. Next is ${s.workout.name}.`]}[s.kind];
+  const w=s.workout,next=(s.round?'Next is ':'Next lift is ')+w.name+'.';
+  if(!s.round&&plan().startDate>today())return['Starts '+fmtDay(plan().startDate),`First up is ${w.name}, about ${w.minutes} minutes.`];
+  if(s.kind==='done')return['Done for today','Nice work. '+next];
+  if(s.kind==='rest')return['Today: rest',next];
+  if(!s.round&&s.kind==='cardio')return[`Today: ${s.minutes} minutes of easy cardio`,ROUTINE.cardioNote+' '+next];
+  return['Today: '+w.name,`About ${w.minutes} minutes. ${w.say}`];
 };
 const readDraft=()=>{try{const d=JSON.parse(localStorage.getItem('lifehub-lift'));return d&&d.day===today()?d:null}catch{return null}};
 const drawRoutine=()=>{
   if(!ROUTINE||!ready.routine||!ready.workouts)return;
   const p=plan();
-  if(!p){
-    $('trainToday').innerHTML='<button class="plain" data-new="routine" style="margin-top:12px">Set up my routine</button>';
-    $('routine').innerHTML='<div class="card" style="margin-top:18px"><b>Your workout routine is ready</b><p class="soft" style="margin:4px 0 12px">Pick your days and what you have to train with. The hub then suggests each workout and raises the weights as you get stronger.</p><button class="primary" data-new="routine">Set up my routine</button></div>';
-    return;
-  }
   const s=suggestion(),[big,small]=headline(s),split=getSplit(ROUTINE,p),draft=readDraft();
-  const start=draft?`<button class="primary" data-lift="${esc(draft.dayId)}">Continue workout</button>`:p.startDate<=today()&&s.kind==='lift'?'<button class="primary" data-lift="">Start workout</button>':`<button class="plain" data-lift="">${s.kind==='done'?'See the next one':'Do it today'}</button>`;
+  const start=draft?`<button class="primary" data-lift="${esc(draft.dayId)}">Continue workout</button>`:s.kind===s.workout.kind&&(s.round||p.startDate<=today())?'<button class="primary" data-lift="">Start workout</button>':`<button class="plain" data-lift="">${s.kind==='done'?'See the next one':'Do it today'}</button>`;
   $('trainToday').innerHTML=`<p style="margin:14px 0 10px"><b>${esc(big)}</b></p><div class="row">${start}</div>`;
   $('routine').innerHTML=`<div class="card" style="margin-top:18px"><h2 style="margin:0">${esc(big)}</h2><p class="soft" style="margin:4px 0 12px">${esc(small)}</p>
-    <ul class="list" style="background:none;border:0;padding:0;margin-bottom:12px">${s.workout.exercises.map(e=>`<li><span class="open" style="padding:9px 0"><b>${esc(e.name)}</b><small>${esc(targetLine(e))}</small></span></li>`).join('')}</ul>
+    <ul class="list" style="background:none;border:0;padding:0;margin-bottom:12px">${(s.workout.items||s.workout.exercises).map(e=>`<li><span class="open" style="padding:9px 0"><b>${esc(e.name)}</b><small>${esc(e.dose||targetLine(e))}</small></span></li>`).join('')}</ul>
     <div class="row">${start}<button class="plain" data-new="routine">Change routine</button></div>
-    <h2>Your week</h2><p class="soft">${esc(split.name)} · ${esc(ROUTINE.phases[s.phase].name)}, week ${s.week}</p>
+    ${s.round?`<h2>This round</h2><p class="soft" style="margin-bottom:10px">${s.round.done.length} of ${split.days.length} done. Do them in any order. A day you miss just waits for you.</p>
+    <div class="chips">${split.days.map(d=>{const on=s.round.done.includes(d.id);return`<button data-lift="${esc(d.id)}" aria-pressed="${on}">${on?'✓ ':''}${esc(d.name)}</button>`}).join('')}</div>`
+    :`<h2>Your week</h2><p class="soft">${esc(split.name)} · ${esc(ROUTINE.phases[s.phase].name)}, week ${s.week}</p>
     <div class="week" style="margin:10px 0 12px">${DAYS.map((d,i)=>`<span>${d}<b class="${split.weekdays.includes(i)?'hit':''}" style="font-size:13px">${split.weekdays.includes(i)?'Lift':split.cardio.weekdays.includes(i)?'Cardio':'Rest'}</b></span>`).join('')}</div>
-    <p class="soft" style="margin-bottom:8px">Or do another day</p><div class="chips">${split.days.map(d=>`<button data-lift="${esc(d.id)}">${esc(d.name)}</button>`).join('')}</div></div>`;
+    <p class="soft" style="margin-bottom:8px">Or do another day</p><div class="chips">${split.days.map(d=>`<button data-lift="${esc(d.id)}">${esc(d.name)}</button>`).join('')}</div>`}
+    <details style="margin-top:12px"><summary>Training safely</summary><p class="soft">${esc(ROUTINE.safety)}</p></details></div>`;
 };
 SHEETS.routine={title:'My routine',
-  html:()=>{const p=plan()||{...ROUTINE.profile,startDate:nextMonday()};
-    return ROUTINE.guesses.map(g=>g.many?`<div><b>${esc(g.question)}</b><div class="row" style="margin-top:8px">${g.options.map(([k,l])=>`<label style="display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;font-weight:400"><input type="checkbox" name="${g.field}-${k}" value="1" ${p[g.field].includes(k)?'checked':''} style="width:22px;min-height:22px;height:22px;-webkit-appearance:auto;appearance:auto;accent-color:var(--main)">${esc(l)}</label>`).join('')}</div></div>`:pick(g.field,esc(g.question),p[g.field],g.options.map(([a,b])=>[a,esc(b)]))).join('')
-      +field('startDate','First day',p.startDate,'type="date"')+`<p class="soft">${esc(ROUTINE.safety)}</p>`},
+  html:()=>{const p={startDate:nextMonday(),...ROUTINE.profile,...find('routine','main')};
+    return ROUTINE.guesses.map(g=>g.many?`<div><b>${esc(g.question)}</b><div class="row" style="margin-top:8px">${g.options.map(([k,l])=>`<label style="display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;font-weight:400"><input type="checkbox" name="${g.field}-${k}" value="1" ${p[g.field].includes(k)?'checked':''} class="box">${esc(l)}</label>`).join('')}</div></div>`:pick(g.field,esc(g.question),p[g.field],g.options.map(([a,b])=>[a,esc(b)]))).join('')
+      +field('startDate','First day, for plans with set weekdays',p.startDate,'type="date"')+`<p class="soft">${esc(ROUTINE.safety)}</p>`},
   save:async v=>{
     const p={startDate:v.startDate||today()};
     for(const g of ROUTINE.guesses)p[g.field]=g.many?g.options.map(o=>o[0]).filter(k=>v[g.field+'-'+k]):v[g.field];
-    await put('routine','main',p);toast(p.startDate>today()?'Your routine starts '+fmtDay(p.startDate):'Your routine is set');
+    await put('routine','main',p);toast(!getSplit(ROUTINE,p).rolling&&p.startDate>today()?'Your routine starts '+fmtDay(p.startDate):'Your routine is set');
   }};
 let lift=null,restTimer=0;
 const stopRest=()=>{clearInterval(restTimer);restTimer=0};
@@ -432,22 +464,24 @@ const openLift=dayId=>{
   const workout=buildWorkout(ROUTINE,p,id,s.phase,data.workouts,today()),kept=draft?.dayId===id?draft:null;
   lift={workout,split:p.split,phase:workout.comeback?'learn':s.phase,began:kept?.began||Date.now()};
   openSheet('lift',null,kept?.values||{},!!kept);
-  if(kept){for(const[k,v]of Object.entries(kept.values)){const el=$('form').elements[k];if(el)el.value=v}}
+  if(kept){for(const[k,v]of Object.entries(kept.values)){const el=$('form').elements[k];if(el?.type==='checkbox')el.checked=true;else if(el)el.value=v}}
   $('sheet').scrollTop=0;
 };
 SHEETS.lift={get title(){return lift.workout.name},
-  html:()=>{const w=lift.workout;return`<p>${esc(w.say)}</p><details style="margin:0"><summary>Warm up first</summary><p class="soft">${w.warmup.map(esc).join('<br>')}</p></details>`
+  html:()=>{const w=lift.workout,end=`<div class="two">${field('minutes','Minutes (blank to use the clock)','','inputmode="numeric" autocomplete="off"')}${pick('effort','Effort','',[['','Skip'],['Easy','Easy'],['Steady','Steady'],['Hard','Hard']])}</div>`;
+    if(w.items)return`<p>${esc(w.say)}</p>`+w.items.map((e,i)=>`<label class="ex" style="grid-template-columns:28px 1fr;gap:4px 12px;font-weight:400;font-size:16px"><input type="checkbox" class="box" name="did-${i}" value="1"><b>${esc(e.name)}</b><span class="soft" style="grid-column:2">${esc(e.dose)}${e.how?'. '+esc(e.how):''}</span></label>`).join('')+(w.kind==='cardio'?field('distance','Distance','','placeholder="3 mi" autocomplete="off"'):'')+end+area('note','How it went','','How you felt');
+    return`<p>${esc(w.say)}</p><details style="margin:0"><summary>Warm up first</summary><p class="soft">${w.warmup.map(esc).join('<br>')}</p></details>`
     +w.exercises.map((e,i)=>`<section class="ex"><h3>${esc(e.name)}</h3><p>${esc(targetLine(e))}</p><p class="soft">${esc(e.target.why)}</p><details><summary>How to do it</summary><p class="soft">${esc(e.how)}</p></details>
       ${Array.from({length:e.sets},(_,n)=>`<div class="set"><span>Set ${n+1}</span><input name="lb-${i}-${n}" inputmode="decimal" autocomplete="off" aria-label="${esc(e.name)}, set ${n+1}, pounds" placeholder="lb" value="${e.target.lb||''}"><input name="reps-${i}-${n}" inputmode="numeric" autocomplete="off" aria-label="${esc(e.name)}, set ${n+1}, ${unitOf(e)}" placeholder="${unitOf(e)}"></div>`).join('')}
       <button type="button" class="plain" data-rest="${e.restSec}" data-label="Rest ${e.restSec} seconds">Rest ${e.restSec} seconds</button></section>`).join('')
     +(w.cardioAfter?`<p class="soft">Finish with ${w.cardioAfter} minutes of easy cardio.</p>`:'')
-    +`<div class="two">${field('minutes','Minutes (blank to use the clock)','','inputmode="numeric" autocomplete="off"')}${pick('effort','Effort','',[['','Skip'],['Easy','Easy'],['Steady','Steady'],['Hard','Hard']])}</div>`+area('note','How it went','','How you felt')},
+    +(w.finish?`<p class="soft">${esc(w.finish)}</p>`:'')+end+area('note','How it went','','How you felt')},
   save:async v=>{
     const sets=[];
-    lift.workout.exercises.forEach((e,i)=>{for(let n=0;n<e.sets;n++){const reps=Math.round(parseFloat(v[`reps-${i}-${n}`])||0);if(reps>0)sets.push({ex:e.ex,reps,lb:Math.max(0,parseFloat(v[`lb-${i}-${n}`])||0)})}});
-    if(!sets.length){const e=new Error('Fill in the reps for at least one set first.');e.say=true;throw e}
+    lift.workout.exercises?.forEach((e,i)=>{for(let n=0;n<e.sets;n++){const reps=Math.round(parseFloat(v[`reps-${i}-${n}`])||0);if(reps>0)sets.push({ex:e.ex,reps,lb:Math.max(0,parseFloat(v[`lb-${i}-${n}`])||0)})}});
+    if(lift.workout.exercises&&!sets.length){const e=new Error('Fill in the reps for at least one set first.');e.say=true;throw e}
     const clock=Math.round((Date.now()-lift.began)/6e4),b=new Date(lift.began);
-    await put('workouts',null,{type:'Strength',date:today(),time:pad(b.getHours())+':'+pad(b.getMinutes()),minutes:Math.round(parseFloat(v.minutes)||0)||(clock>=5&&clock<=180?clock:lift.workout.minutes),distance:'',effort:v.effort,note:v.note,source:'me',created:Date.now(),
+    await put('workouts',null,{type:TYPE[lift.workout.kind],date:today(),time:pad(b.getHours())+':'+pad(b.getMinutes()),minutes:Math.round(parseFloat(v.minutes)||0)||(clock>=5&&clock<=180?clock:lift.workout.minutes),distance:(v.distance||'').trim(),effort:v.effort,note:v.note,source:'me',created:Date.now(),
       plan:{split:lift.split,day:lift.workout.dayId,phase:lift.phase},sets});
     localStorage.removeItem('lifehub-lift');drawRoutine();toast('Workout saved. Nice work.');
   }};
@@ -497,6 +531,9 @@ SHEETS.settings={title:'Settings',html:()=>{
   return`<div><b>Alerts on this device</b><p class="soft" style="margin:4px 0 10px">${{on:'On. Tasks alert at their time, events 30 minutes before, and things with no time at 9 AM.',off:'Off.',install:INSTALL,none:"This browser can't show alerts.",blocked:"Blocked. Allow notifications for Life Hub in this device's settings, then come back."}[s]}</p>
     <div class="row">${s==='on'?'<button type="button" class="plain" data-act="test">Send a test</button><button type="button" class="plain" data-act="alertsOff">Turn off</button>':s==='off'?'<button type="button" class="primary" data-act="alerts">Turn on</button>':''}</div></div>
   <div><b>See the hub in your calendar</b><p class="soft" style="margin:4px 0 10px">Adds a Life Hub calendar that stays up to date. It holds names and times only. Keep the link to yourself, because anyone who has it can see them.</p><div class="row"><button type="button" class="plain" data-act="feed">Get the calendar link</button></div><div id="feedOut" class="soft"></div></div>
+  <div><b>See your calendar in the hub</b><p class="soft" style="margin:4px 0 10px">Paste a private calendar address and its events show up on Today and Plan. In Google Calendar on a computer: Settings, your calendar, Secret address in iCal format. In iPhone Calendar: turn on Public Calendar for it, then Share Link, which lets anyone with that link see it.</p>
+    ${(find('settings','calendars')?.list||[]).map((c,i)=>`<div class="row between"><span>${esc(c.name)}</span><button type="button" class="plain" data-act="calDrop" data-i="${i}">Remove</button></div>`).join('')}
+    ${field('calName','Name','','placeholder="Family" autocomplete="off"')}<div style="height:10px"></div>${field('calUrl','Calendar address','','inputmode="url" autocomplete="off" autocapitalize="off"')}<div class="row" style="margin-top:10px"><button type="button" class="plain" data-act="calAdd">Add this calendar</button></div></div>
   <div><b>Bring things over</b><p class="soft" style="margin:4px 0 10px">Choose the file saved from the first hub. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>
   <div><b>Account</b><p class="soft" style="margin:4px 0 10px">Signed in as ${esc(me?.email)}</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div></div>`}};
 const ACTS={
@@ -507,6 +544,17 @@ const ACTS={
     const {token}=await callHub('feed'),url=HUB_URL+'/functions/v1/hub?feed='+token;
     $('feedOut').innerHTML=`<div class="row" style="margin-top:10px"><a class="plain" style="padding:10px 16px;border-radius:8px;text-decoration:none;color:var(--ink)" href="${esc(url.replace('https:','webcal:'))}">Add to Apple Calendar</a><button type="button" class="plain" data-act="copyFeed" data-url="${esc(url)}">Copy the link</button></div><p style="margin-top:8px">For Google Calendar, copy the link, open Google Calendar on a computer, and choose Other calendars, From URL.</p>`;
   },
+  calAdd:async()=>{
+    const v=values(),url=v.calUrl.trim(),name=v.calName.trim()||'My calendar',list=find('settings','calendars')?.list||[];
+    if(!/^(https|webcal):\/\//i.test(url))throw new Error('Paste the whole address, starting with https or webcal.');
+    if(!ready.settings)throw new Error('Still loading. Try again in a moment.');
+    if(list.some(c=>c.name===name))throw new Error('You already have a calendar with that name.');
+    await put('settings','calendars',{list:[...list,{name,url}]});
+    const bad=await loadCal(true).catch(()=>[name]);
+    if(bad.includes(name)){await put('settings','calendars',{list});throw new Error("Couldn't read that calendar. Check the address. Google, Apple and Outlook calendars work.")}
+    openSettings();toast('Added. Its events are on Today and Plan.');
+  },
+  calDrop:async b=>{const list=find('settings','calendars').list;await put('settings','calendars',{list:list.filter((_,i)=>i!==+b.dataset.i)});openSettings();toast('Removed')},
   copyFeed:async b=>{await navigator.clipboard.writeText(b.dataset.url);toast('Copied')},
   importFile:async()=>{const f=$('file');f.onchange=()=>f.files[0]&&importFile(f.files[0]);f.click()},
   out:async()=>{await alertsOff().catch(()=>{});localStorage.removeItem('lifehub-lift');await sb.auth.signOut({scope:'local'});location.reload()}
