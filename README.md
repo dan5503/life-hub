@@ -8,6 +8,7 @@ This repository holds only the app's code. Everything a person saves lives in a 
   - `app.js` is the screens, `store.js` the database, `sw.js` offline opening and alerts, `routine.js` and `routine.json` the workout plan.
 - `supabase/migrations/`: the database, in order.
 - `supabase/functions/hub/`: makes the owner's account from a setup code, sends alerts, and serves the calendar feed. Deploy it with JWT checking off, because it does its own.
+- `supabase/functions/mail/`: reads the owner's personal Gmail, iCloud and Yahoo inboxes with app passwords kept in the encrypted vault. It never sends, moves or marks mail. Deploy it with JWT checking off too.
 - `tests/`: `npm install`, then `npm test`
 
 ## How alerts work

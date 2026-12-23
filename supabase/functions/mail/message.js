@@ -1,0 +1,43 @@
+// Which mail services we can read, and turning a message into a few plain lines.
+export const SERVICES = {
+  gmail: { host: "imap.gmail.com", domains: /^(gmail|googlemail)\.com$/ },
+  icloud: { host: "imap.mail.me.com", domains: /^(icloud|me|mac)\.com$/ },
+  yahoo: { host: "imap.mail.yahoo.com", domains: /^(yahoo\.[a-z.]+|ymail\.com|rocketmail\.com)$/ },
+};
+
+/** "gmail", "icloud" or "yahoo" for a personal address, or null. Work addresses are never matched. */
+export const serviceFor = (email) => {
+  const m = /^[^\s@]+@([^\s@]+)$/.exec(String(email).trim().toLowerCase());
+  return m ? Object.keys(SERVICES).find((k) => SERVICES[k].domains.test(m[1])) ?? null : null;
+};
+
+/** App passwords are shown in groups with spaces, or dashes for Apple. Google and Yahoo want the spaces gone. */
+export const cleanPassword = (raw) => String(raw).replace(/\s+/g, "");
+
+const ENTITIES = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', ndash: "-", mdash: "-", hellip: "..." };
+export const htmlText = (html) => String(html)
+  .replace(/<!--[\s\S]*?(-->|$)/g, " ")
+  .replace(/<(style|script|head|title)\b[\s\S]*?(<\/\1\s*>|$)/gi, " ")
+  .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)\b[^>]*>/gi, "\n")
+  .replace(/<[^>]*(>|$)/g, " ")
+  .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (all, e) => {
+    if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? " ";
+    const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1);
+    return n > 31 && n < 0x110000 ? String.fromCodePoint(n) : " ";
+  });
+
+export const tidy = (text, max = 3000) => String(text)
+  .replace(/[\u0000\u200b-\u200f\u034f\u00ad\ufeff]/g, "").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{2,}/g, "\n").trim().slice(0, max);
+
+/** One row for the database from a parsed message. */
+export const toRow = (uid, mail, received) => {
+  const who = (a) => a ? [a.name, a.address && `<${a.address}>`].filter(Boolean).join(" ") : "";
+  const has = (k) => (mail.headers ?? []).some((h) => h.key === k);
+  const plain = tidy(mail.text ?? ""), date = new Date(received ?? mail.date ?? NaN);
+  return {
+    uid, message_id: mail.messageId ?? null, sent_at: isNaN(+date) ? null : date.toISOString(),
+    sender: tidy(who(mail.from), 300), recipient: tidy((mail.to ?? []).map(who).join(", "), 300), subject: tidy(mail.subject ?? "", 300),
+    bulk: has("list-unsubscribe") || has("list-id"),
+    body: plain.length > 40 ? plain : tidy(htmlText(mail.html ?? "")) || plain,
+  };
+};
