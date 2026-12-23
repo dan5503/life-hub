@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildWorkout, nextTarget, pickExercise, roundOf, suggestToday, weekOf } from '../site/routine.js';
+import { buildWorkout, liftHistory, nextTarget, pickExercise, roundOf, suggestToday, weekOf } from '../site/routine.js';
 const R = JSON.parse(fs.readFileSync(new URL('../site/routine.json', import.meta.url)));
 const P = { ...R.profile, split: 'full-3', experience: 'new' }, D7 = R.profile, FIXED = R.splits.filter(s => !s.rolling), log = (date, day, sets = [], phase = 'build') => ({ date, plan: { split: 'full-3', day, phase }, sets });
 const S = (ex, lb, ...reps) => reps.map(r => ({ ex, lb, reps: r }));
@@ -91,4 +91,27 @@ test('rolling: missed days roll over, order is free, rounds move the program on'
   assert.equal(go(rounds(6), '2027-02-04').phase, 'easy');
   assert.equal(go(rounds(7), '2027-02-11').phase, 'build');
   assert.equal(go(one, '2027-01-20').workout.comeback, true);
+});
+test('each big lift has a main day for an experienced lifter with a gym', () => {
+  const mains = ['daily-lower-a', 'daily-upper-a', 'daily-lower-b', 'daily-upper-b'].flatMap(d => buildWorkout(R, D7, d, 'build').exercises.filter(e => e.main).map(e => e.ex));
+  for (const id of R.trackedLifts) assert.ok(mains.includes(id), id);
+});
+test('a recent set gives a sensible first weight', () => {
+  const w = buildWorkout(R, { ...D7, current: { 'barbell-bench': { lb: 185, reps: 5 } } }, 'daily-upper-a', 'build');
+  assert.equal(w.exercises.find(e => e.ex === 'barbell-bench').target.lb, 155); // max about 216, set up for 8 with 3 to spare
+});
+test('pull-ups go from bodyweight to added weight', () => {
+  const t = (...sets) => nextTarget(R, 'pull-up', [6, 10], [log('2027-01-04', 'x', sets)], { phase: 'build' });
+  assert.equal(t(...S('pull-up', 0, 10, 10, 10)).lb, 5);
+  assert.equal(t(...S('pull-up', 0, 10, 8, 7)).lb, 0);
+  assert.equal(t(...S('pull-up', 5, 10, 10, 10)).lb, 10);
+});
+test('history marks real records only', () => {
+  const h = liftHistory(R, 'barbell-bench', [
+    log('2027-01-15', 'x', S('barbell-bench', 190, 6, 5)), log('2027-01-01', 'x', S('barbell-bench', 185, 6, 6)),
+    log('2027-01-08', 'x', S('barbell-bench', 185, 8, 7)), log('2027-01-22', 'x', S('barbell-bench', 170, 8), 'easy')]);
+  assert.deepEqual(h.sessions.map(s => s.record), [null, 'reps', 'weight', null]);
+  assert.deepEqual(h.heaviest, { lb: 190, reps: 6, date: '2027-01-15' });
+  assert.deepEqual(h.bestMax, { lb: 234, date: '2027-01-08' });
+  assert.deepEqual(liftHistory(R, 'deadlift', []).sessions, []);
 });

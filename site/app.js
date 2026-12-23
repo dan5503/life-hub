@@ -1,4 +1,4 @@
-import {suggestToday,buildWorkout,getSplit,roundOf} from './routine.js';
+import {suggestToday,buildWorkout,getSplit,roundOf,liftHistory} from './routine.js';
 import {openDb,sb,callHub,HUB_URL} from './store.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -425,6 +425,7 @@ const headline=s=>{
 };
 const readDraft=()=>{try{const d=JSON.parse(localStorage.getItem('lifehub-lift'));return d&&d.day===today()?d:null}catch{return null}};
 const drawRoutine=()=>{
+  drawLifts();
   if(!ROUTINE||!ready.routine||!ready.workouts)return;
   const p=plan();
   const s=suggestion(),[big,small]=headline(s),split=getSplit(ROUTINE,p),draft=readDraft();
@@ -443,13 +444,47 @@ const drawRoutine=()=>{
 SHEETS.routine={title:'My routine',
   html:()=>{const p={startDate:nextMonday(),...ROUTINE.profile,...find('routine','main')};
     return ROUTINE.guesses.map(g=>g.many?`<div><b>${esc(g.question)}</b><div class="row" style="margin-top:8px">${g.options.map(([k,l])=>`<label style="display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;font-weight:400"><input type="checkbox" name="${g.field}-${k}" value="1" ${p[g.field].includes(k)?'checked':''} class="box">${esc(l)}</label>`).join('')}</div></div>`:pick(g.field,esc(g.question),p[g.field],g.options.map(([a,b])=>[a,esc(b)]))).join('')
+      +`<details style="margin:0"><summary>Recent lifts, to pick your first weights (optional)</summary>${ROUTINE.trackedLifts.filter(x=>!added(x)).map(x=>`<div class="set" style="grid-template-columns:1.4fr 1fr 1fr;margin-top:8px"><span>${esc(ROUTINE.exercises[x].name)}</span><input name="now-lb-${x}" inputmode="decimal" autocomplete="off" placeholder="lb" aria-label="${esc(ROUTINE.exercises[x].name)}, pounds" value="${p.current?.[x]?.lb||''}"><input name="now-reps-${x}" inputmode="numeric" autocomplete="off" placeholder="reps" aria-label="${esc(ROUTINE.exercises[x].name)}, reps" value="${p.current?.[x]?.reps||''}"></div>`).join('')}</details>`
       +field('startDate','First day, for plans with set weekdays',p.startDate,'type="date"')+`<p class="soft">${esc(ROUTINE.safety)}</p>`},
   save:async v=>{
     const p={startDate:v.startDate||today()};
     for(const g of ROUTINE.guesses)p[g.field]=g.many?g.options.map(o=>o[0]).filter(k=>v[g.field+'-'+k]):v[g.field];
+    p.current={};for(const x of ROUTINE.trackedLifts){const lb=parseFloat(v['now-lb-'+x]),reps=Math.round(parseFloat(v['now-reps-'+x]));if(lb>0&&reps>0)p.current[x]={lb,reps}}
     await put('routine','main',p);toast(!getSplit(ROUTINE,p).rolling&&p.startDate>today()?'Your routine starts '+fmtDay(p.startDate):'Your routine is set');
   }};
 let lift=null,restTimer=0;
+const added=ex=>!!ROUTINE.exercises[ex]?.addedWeight;
+const lastSets=ex=>{const w=data.workouts.filter(x=>x.sets?.some(s=>s.ex===ex)).sort((a,b)=>byWhen(b,a))[0];return w&&{date:w.date,sets:w.sets.filter(s=>s.ex===ex)}};
+const lastLine=ex=>{const l=lastSets(ex);if(!l)return'';return`<p class="soft">Last time, ${esc(fmtDay(l.date))}: ${esc(l.sets.map(s=>(s.lb?(added(ex)?'+':'')+s.lb+' lb x ':'')+s.reps).join(', '))}</p>`};
+const likelyReps=(e,n)=>{const l=lastSets(e.ex)?.sets[n],same=l&&(l.lb||0)===(e.target.lb||0);return same?Math.min(l.reps+(l.reps<e.target.reps[1]?1:0),e.target.reps[1]):e.target.reps[0]};
+
+/* ---------- how each lift is going ---------- */
+let liftShown='';
+const drawLifts=()=>{
+  if(!ROUTINE||!ready.workouts)return;
+  const used=new Set(data.workouts.flatMap(w=>w.plan?(w.sets||[]).map(s=>s.ex):[])),ids=[...ROUTINE.trackedLifts,...[...used].filter(x=>ROUTINE.exercises[x]?.stepLb&&!ROUTINE.trackedLifts.includes(x))];
+  if(!ids.includes(liftShown))liftShown=ids.find(x=>used.has(x))||ids[0];
+  const h=liftHistory(ROUTINE,liftShown,data.workouts),wt=s=>s.lb?(added(liftShown)?'+':'')+s.lb+' lb':'Bodyweight',S=h.sessions;
+  const line=x=>`${fmtDay(x.date)}: ${wt(x)} for ${x.reps}`+(x.max?`, estimated max ${x.max} lb`:'')+(x.record?', new best':'')+(x.easy?', easy week':'');
+  let chart='';
+  if(S.length>1){
+    const t=S.map(x=>+toDate(x.date,'12:00')),lb=S.map(x=>x.lb),step=Math.max(...lb)-Math.min(...lb)>60?20:10,lo=Math.max(0,Math.floor(Math.min(...lb)/step)*step),hi=Math.max(lo+step,Math.ceil(Math.max(...lb)/step)*step);
+    const X=i=>40+(t.at(-1)===t[0]?i/(S.length-1):(t[i]-t[0])/(t.at(-1)-t[0]))*300,Y=v=>120-(v-lo)/(hi-lo)*104;
+    chart=`<p id="liftTip" class="soft" aria-live="polite">${esc(line(S.at(-1)))}</p><svg id="liftChart" viewBox="0 0 360 146" role="img" aria-label="${esc(h.name)}, top weight each session, from ${S[0].lb} to ${S.at(-1).lb} pounds">
+      ${[lo,(lo+hi)/2,hi].map(v=>`<path d="M40 ${Y(v)}H344" stroke="#2a2f3a"/><text x="32" y="${Y(v)+4}" text-anchor="end">${v}</text>`).join('')}
+      <text x="40" y="141">${esc(fmtDay(S[0].date))}</text><text x="344" y="141" text-anchor="end">${esc(fmtDay(S.at(-1).date))}</text>
+      <path d="M${S.map((x,i)=>X(i).toFixed(1)+' '+Y(x.lb).toFixed(1)).join('L')}" fill="none" stroke="#d4a73a" stroke-width="2" stroke-linejoin="round"/>
+      ${S.map((x,i)=>S.length<=24||x.record||i===S.length-1?`<circle data-x="${X(i)}" cx="${X(i)}" cy="${Y(x.lb)}" r="4" fill="#d4a73a" stroke="#171a21" stroke-width="2"/>`:'').join('')}<circle id="liftDot" r="6" fill="none" stroke="#f0c75e" stroke-width="2" visibility="hidden"/></svg>`;
+    drawLifts.at=e=>{
+      const box=$('liftChart').getBoundingClientRect(),x=(e.clientX-box.left)/box.width*360;let k=0;S.forEach((_,i)=>{if(Math.abs(X(i)-x)<Math.abs(X(k)-x))k=i});
+      $('liftTip').textContent=line(S[k]);const d=$('liftDot');d.setAttribute('cx',X(k));d.setAttribute('cy',Y(S[k].lb));d.setAttribute('visibility','visible');
+    };
+  }
+  $('lifts').innerHTML=`<h2>Your lifts</h2><div class="chips">${ids.map(x=>`<button data-act="lift" data-ex="${esc(x)}" aria-pressed="${x===liftShown}">${esc(ROUTINE.exercises[x].name.replace(/ \(.*/,''))}</button>`).join('')}</div>
+    <div class="card" style="margin-top:12px">${S.length?`<div class="figs" style="margin:0 0 12px"><p><b>${esc(wt(h.heaviest))}</b>heaviest, for ${h.heaviest.reps}</p>${h.bestMax?`<p><b>${h.bestMax.lb} lb</b>estimated max</p>`:''}</div>${chart||'<p class="soft">Log it once more and your progress line starts here.</p>'}
+    <details style="margin-top:8px"><summary>Every session</summary><ul style="margin:0;padding-left:18px">${[...S].reverse().map(x=>`<li>${esc(line(x))}</li>`).join('')}</ul></details>`:`<p class="soft">No ${esc(h.name.toLowerCase())} logged yet. Your weights and records will show up here.</p>`}</div>`;
+};
+for(const ev of['pointermove','pointerdown'])$('lifts').addEventListener(ev,e=>e.target.closest('#liftChart')&&drawLifts.at(e));
 const stopRest=()=>{clearInterval(restTimer);restTimer=0};
 const rest=(b,sec)=>{
   stopRest();const end=Date.now()+sec*1000,label=b.dataset.label;
@@ -472,20 +507,28 @@ SHEETS.lift={get title(){return lift.workout.name},
     if(w.items)return`<p>${esc(w.say)}</p>`+w.items.map((e,i)=>`<label class="ex" style="grid-template-columns:28px 1fr;gap:4px 12px;font-weight:400;font-size:16px"><input type="checkbox" class="box" name="did-${i}" value="1"><b>${esc(e.name)}</b><span class="soft" style="grid-column:2">${esc(e.dose)}${e.how?'. '+esc(e.how):''}</span></label>`).join('')+(w.kind==='cardio'?field('distance','Distance','','placeholder="3 mi" autocomplete="off"'):'')+end+area('note','How it went','','How you felt');
     return`<p>${esc(w.say)}</p><details style="margin:0"><summary>Warm up first</summary><p class="soft">${w.warmup.map(esc).join('<br>')}</p></details>`
     +w.exercises.map((e,i)=>`<section class="ex"><h3>${esc(e.name)}</h3><p>${esc(targetLine(e))}</p><p class="soft">${esc(e.target.why)}</p><details><summary>How to do it</summary><p class="soft">${esc(e.how)}</p></details>
-      ${Array.from({length:e.sets},(_,n)=>`<div class="set"><span>Set ${n+1}</span><input name="lb-${i}-${n}" inputmode="decimal" autocomplete="off" aria-label="${esc(e.name)}, set ${n+1}, pounds" placeholder="lb" value="${e.target.lb||''}"><input name="reps-${i}-${n}" inputmode="numeric" autocomplete="off" aria-label="${esc(e.name)}, set ${n+1}, ${unitOf(e)}" placeholder="${unitOf(e)}"></div>`).join('')}
+      ${lastLine(e.ex)}
+      ${Array.from({length:e.sets},(_,n)=>{const id=`${i}-${n}`,say=`${esc(e.name)}, set ${n+1}`;return`<div class="set"><span>Set ${n+1}</span><input name="lb-${id}" inputmode="decimal" autocomplete="off" aria-label="${say}, ${added(e.ex)?'added ':''}pounds" placeholder="${added(e.ex)?'+ lb':'lb'}" value="${e.target.lb??''}"><input name="reps-${id}" inputmode="numeric" autocomplete="off" aria-label="${say}, ${unitOf(e)}" placeholder="${unitOf(e)}" value="${likelyReps(e,n)}"><input type="checkbox" class="box" name="ok-${id}" value="1" aria-label="${say} done"></div>`}).join('')}
       <button type="button" class="plain" data-rest="${e.restSec}" data-label="Rest ${e.restSec} seconds">Rest ${e.restSec} seconds</button></section>`).join('')
     +(w.cardioAfter?`<p class="soft">Finish with ${w.cardioAfter} minutes of easy cardio.</p>`:'')
     +(w.finish?`<p class="soft">${esc(w.finish)}</p>`:'')+end+area('note','How it went','','How you felt')},
   save:async v=>{
     const sets=[];
-    lift.workout.exercises?.forEach((e,i)=>{for(let n=0;n<e.sets;n++){const reps=Math.round(parseFloat(v[`reps-${i}-${n}`])||0);if(reps>0)sets.push({ex:e.ex,reps,lb:Math.max(0,parseFloat(v[`lb-${i}-${n}`])||0)})}});
-    if(lift.workout.exercises&&!sets.length){const e=new Error('Fill in the reps for at least one set first.');e.say=true;throw e}
+    lift.workout.exercises?.forEach((e,i)=>{for(let n=0;n<e.sets;n++){const reps=v[`ok-${i}-${n}`]?Math.round(parseFloat(v[`reps-${i}-${n}`])||0):0;if(reps>0)sets.push({ex:e.ex,reps,lb:Math.max(0,parseFloat(v[`lb-${i}-${n}`])||0)})}});
+    if(lift.workout.exercises&&!sets.length){const e=new Error('Tick at least one set you did, with its reps.');e.say=true;throw e}
     const clock=Math.round((Date.now()-lift.began)/6e4),b=new Date(lift.began);
     await put('workouts',null,{type:TYPE[lift.workout.kind],date:today(),time:pad(b.getHours())+':'+pad(b.getMinutes()),minutes:Math.round(parseFloat(v.minutes)||0)||(clock>=5&&clock<=180?clock:lift.workout.minutes),distance:(v.distance||'').trim(),effort:v.effort,note:v.note,source:'me',created:Date.now(),
       plan:{split:lift.split,day:lift.workout.dayId,phase:lift.phase},sets});
-    localStorage.removeItem('lifehub-lift');drawRoutine();toast('Workout saved. Nice work.');
+    localStorage.removeItem('lifehub-lift');drawRoutine();
+    const best=[...new Set(sets.map(s=>s.ex))].map(ex=>{const h=liftHistory(ROUTINE,ex,data.workouts),r=h.sessions.at(-1);return r?.record&&`${h.name}, ${r.record==='max'?`estimated max ${r.max} lb`:`${r.lb?r.lb+' lb':'bodyweight'} for ${r.reps}`}`}).filter(Boolean);
+    toast(best.length?`Saved. New best: ${best.slice(0,2).join(' and ')}`+(best.length>2?` and ${best.length-2} more`:''):'Workout saved. Nice work.');
   }};
-$('form').addEventListener('input',keepDraft);
+$('form').addEventListener('input',e=>{
+  const [,what,id]=e.target.name?.match(/^(reps|ok)-(\d+-\d+)$/)||[];
+  if(what==='reps'&&e.target.value)$('form').elements['ok-'+id].checked=true; // typing reps means the set is done
+  if(what==='ok'&&e.target.checked){const b=e.target.closest('.ex').querySelector('[data-rest]');rest(b,+b.dataset.rest)}
+  keepDraft();
+});
 
 /* ---------- alerts ---------- */
 const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
@@ -537,6 +580,7 @@ SHEETS.settings={title:'Settings',html:()=>{
   <div><b>Bring things over</b><p class="soft" style="margin:4px 0 10px">Choose the file saved from the first hub. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>
   <div><b>Account</b><p class="soft" style="margin:4px 0 10px">Signed in as ${esc(me?.email)}</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div></div>`}};
 const ACTS={
+  lift:b=>{liftShown=b.dataset.ex;drawLifts()},
   alerts:async()=>{const inSheet=$('sheet').open;if(inSheet)closeSheet();await alertsOn()},
   alertsOff:async()=>{await alertsOff();openSettings();toast('Alerts are off on this device.')},
   test:async()=>{const r=await callHub('test');toast(r.sent?'Sent. It should arrive in a moment.':"No device took the alert. Turn alerts off and on again.")},

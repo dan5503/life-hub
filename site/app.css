@@ -152,10 +152,11 @@ details{margin-top:28px}summary{min-height:44px;display:flex;align-items:center;
 .ex{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:8px}
 .ex h3{font-size:17px}
 .ex summary{min-height:36px;font-size:14px;color:var(--main2)}.ex details{margin:0}
-.set{display:grid;grid-template-columns:44px 1fr 1fr;gap:8px;align-items:center;font-size:14px;color:var(--soft)}
+.set{display:grid;grid-template-columns:44px 1fr 1fr 30px;gap:8px;align-items:center;font-size:14px;color:var(--soft)}
 .set input{min-height:44px;font-size:16px;text-align:center}
 #rest{font-variant-numeric:tabular-nums}
-.set input{color:var(--ink)}
+.set input{color:var(--ink)}.set .box{width:28px;min-height:28px;height:28px}
+#liftChart{display:block;width:100%;max-width:640px;touch-action:pan-y}#liftChart text{fill:var(--soft);font-size:11px}#liftTip{min-height:42px}
 @media(min-width:720px){#routine .list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}}
 .tick.cal i{width:10px;height:10px;border:0;border-radius:50%;background:var(--main)}
 .box{width:22px;min-height:22px;height:22px;-webkit-appearance:auto;appearance:auto;accent-color:var(--main)}

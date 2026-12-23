@@ -1,5 +1,5 @@
 {
- "version": 2,
+ "version": 3,
  "updated": "2026-12-23",
  "weightUnit": "lb",
  "weekdayNumbers": "0 is Sunday, 6 is Saturday",
@@ -8,8 +8,17 @@
   "goal": "all-round",
   "experience": "regular",
   "equipment": "gym",
-  "avoid": []
+  "avoid": [],
+  "current": {}
  },
+ "trackedLifts": [
+  "barbell-squat",
+  "barbell-bench",
+  "deadlift",
+  "overhead-press",
+  "barbell-row",
+  "pull-up"
+ ],
  "guesses": [
   {
    "field": "split",
@@ -467,6 +476,63 @@
    "stepLb": 5,
    "how": "Shoulder blades back, feet planted, lower to mid-chest, press up. Use safety bars or a spotter."
   },
+  "deadlift": {
+   "name": "Barbell deadlift",
+   "equipment": "gym",
+   "muscles": [
+    "hamstrings",
+    "glutes",
+    "back"
+   ],
+   "helps": [
+    "quads",
+    "core"
+   ],
+   "unit": "reps",
+   "stepLb": 10,
+   "how": "Bar over mid-foot, flat back, brace, push the floor away. Reset each rep and stop the set if your back rounds."
+  },
+  "overhead-press": {
+   "name": "Standing barbell press",
+   "equipment": "gym",
+   "muscles": [
+    "shoulders"
+   ],
+   "helps": [
+    "triceps",
+    "core"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Squeeze your glutes, press straight up, bring your head through at the top."
+  },
+  "barbell-row": {
+   "name": "Bent-over barbell row",
+   "equipment": "gym",
+   "muscles": [
+    "back"
+   ],
+   "helps": [
+    "biceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Hinge to about 45 degrees, flat back, pull to your lower ribs, no jerking."
+  },
+  "pull-up": {
+   "name": "Pull-up (add weight when ready)",
+   "equipment": "gym",
+   "muscles": [
+    "back"
+   ],
+   "helps": [
+    "biceps"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Start from a full hang, chest up, elbows down. Use a band if you need help.",
+   "addedWeight": true
+  },
   "dumbbell-bench": {
    "name": "Dumbbell bench press",
    "equipment": "dumbbells",
@@ -892,6 +958,64 @@
    },
    "starter": "romanian-deadlift"
   },
+  "deadlift": {
+   "label": "Deadlift",
+   "gym": "deadlift",
+   "dumbbells": "romanian-deadlift",
+   "home": "single-leg-rdl",
+   "gentle": {
+    "back": "glute-bridge"
+   },
+   "starter": "romanian-deadlift"
+  },
+  "press": {
+   "label": "Overhead press",
+   "gym": "overhead-press",
+   "dumbbells": "dumbbell-shoulder-press",
+   "home": "pike-push-up",
+   "gentle": {
+    "shoulder": "band-pull-apart"
+   },
+   "starter": "shoulder-press"
+  },
+  "heavy-row": {
+   "label": "Barbell row",
+   "gym": "barbell-row",
+   "dumbbells": "dumbbell-row",
+   "home": "backpack-row",
+   "gentle": {
+    "back": "chest-supported-row"
+   },
+   "starter": "cable-row"
+  },
+  "pull-up": {
+   "label": "Pull-up",
+   "gym": "pull-up",
+   "dumbbells": "incline-dumbbell-row",
+   "home": "band-pulldown",
+   "gentle": {
+    "shoulder": "backpack-row"
+   },
+   "starter": "lat-pulldown"
+  },
+  "light-shoulders": {
+   "label": "Dumbbell shoulder press",
+   "gym": "dumbbell-shoulder-press",
+   "dumbbells": "dumbbell-shoulder-press",
+   "home": "pike-push-up",
+   "gentle": {
+    "shoulder": "band-pull-apart"
+   }
+  },
+  "incline-dumbbells": {
+   "label": "Incline dumbbell press",
+   "gym": "incline-press",
+   "dumbbells": "incline-press",
+   "home": "wide-push-up",
+   "gentle": {
+    "shoulder": "neutral-press"
+   }
+  },
   "glutes": {
    "label": "Hip thrust",
    "gym": "machine-hip-thrust",
@@ -1014,12 +1138,12 @@
    "days": [
     {
      "id": "daily-lower-a",
-     "name": "Lower, heavy",
+     "name": "Lower, squat day",
      "slots": [
       {
        "move": "squat-2",
        "main": true,
-       "sets": 3,
+       "sets": 4,
        "reps": [
         5,
         8
@@ -1070,7 +1194,7 @@
     },
     {
      "id": "daily-upper-a",
-     "name": "Upper, heavy",
+     "name": "Upper, bench day",
      "slots": [
       {
        "move": "chest",
@@ -1083,9 +1207,9 @@
        "restSec": 150
       },
       {
-       "move": "row",
+       "move": "heavy-row",
        "main": true,
-       "sets": 3,
+       "sets": 4,
        "reps": [
         6,
         10
@@ -1093,14 +1217,14 @@
        "restSec": 150
       },
       {
-       "move": "shoulders",
-       "main": true,
-       "sets": 3,
+       "move": "light-shoulders",
+       "main": false,
+       "sets": 2,
        "reps": [
-        6,
-        10
+        8,
+        12
        ],
-       "restSec": 150
+       "restSec": 75
       },
       {
        "move": "pulldown",
@@ -1334,8 +1458,18 @@
     },
     {
      "id": "daily-lower-b",
-     "name": "Lower, volume",
+     "name": "Lower, deadlift day",
      "slots": [
+      {
+       "move": "deadlift",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        4,
+        6
+       ],
+       "restSec": 150
+      },
       {
        "move": "squat",
        "main": true,
@@ -1348,13 +1482,13 @@
       },
       {
        "move": "glutes",
-       "main": true,
-       "sets": 3,
+       "main": false,
+       "sets": 2,
        "reps": [
         8,
         12
        ],
-       "restSec": 120
+       "restSec": 75
       },
       {
        "move": "hamstrings",
@@ -1390,20 +1524,30 @@
     },
     {
      "id": "daily-upper-b",
-     "name": "Upper, volume",
+     "name": "Upper, press day",
      "slots": [
       {
-       "move": "pulldown",
+       "move": "press",
        "main": true,
        "sets": 3,
        "reps": [
-        8,
-        12
+        5,
+        8
        ],
-       "restSec": 120
+       "restSec": 150
       },
       {
-       "move": "chest-2",
+       "move": "pull-up",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        6,
+        10
+       ],
+       "restSec": 150
+      },
+      {
+       "move": "incline-dumbbells",
        "main": true,
        "sets": 4,
        "reps": [
@@ -1414,13 +1558,13 @@
       },
       {
        "move": "row",
-       "main": true,
-       "sets": 3,
+       "main": false,
+       "sets": 2,
        "reps": [
         8,
         12
        ],
-       "restSec": 120
+       "restSec": 75
       },
       {
        "move": "side-shoulders",
