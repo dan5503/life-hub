@@ -30,7 +30,7 @@ const config = async () => {
   return c;
 };
 
-type Note = { title: string; body: string; tag: string };
+type Note = { title: string; body: string; tag: string; go?: string };
 // Returns how many devices took it, and whether any failed in a way worth retrying.
 const send = async (user: string, note: Note, c: Record<string, string>) => {
   const { data: subs, error } = await db.from("push_subs").select("endpoint,p256dh,auth").eq("user_id", user);
@@ -57,8 +57,10 @@ const clock = (t: string) => {
   const [h, m] = t.split(":").map(Number);
   return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "AM" : "PM"}`;
 };
-type Due = { user_id: string; item_id: string; title: string; clock: string | null; day: string; fire_at: string };
+type Due = { user_id: string; item_id: string; title: string; clock: string | null; day: string; fire_at: string; go: string | null };
 
+// Day-before alerts say so. Wall-clock minus real time is a few hours at most for same-day ones.
+const ahead = (d: Due) => Date.parse(`${d.day}T${d.clock ?? "09:00"}:00Z`) - Date.parse(d.fire_at) > 12 * 36e5;
 const sendDue = async () => {
   const due: Due[] = await rpc("hub_due");
   if (!due.length) return { due: 0, sent: 0 };
@@ -69,8 +71,13 @@ const sendDue = async () => {
   let sent = 0;
   for (const g of groups.values()) {
     const line = (d: Due) => (d.clock ? clock(d.clock) + "  " : "") + d.title;
-    const note = g.length === 1
-      ? { title: g[0].title.slice(0, 200), body: g[0].clock ? clock(g[0].clock) : "For the day", tag: g[0].item_id }
+    // Appointments never say what kind they are: this text shows on lock screens and watches.
+    const note = g.length === 1 && g[0].go === "prep"
+      ? { title: "You have an appointment" + (ahead(g[0]) ? " tomorrow" : g[0].clock ? "" : " today") + (g[0].clock ? " at " + clock(g[0].clock) : ""), body: "Tap to get ready.", tag: g[0].item_id, go: "prep" }
+      : g.length === 1 && g[0].go
+      ? { title: g[0].title, body: "Tap to write it down.", tag: g[0].item_id, go: g[0].go }
+      : g.length === 1
+      ? { title: g[0].title.slice(0, 200), body: (ahead(g[0]) ? "Tomorrow" + (g[0].clock ? ", " : "") : "") + (g[0].clock ? clock(g[0].clock) : ahead(g[0]) ? "" : "For the day"), tag: g[0].item_id }
       : { title: `${g.length} things coming up`, body: g.slice(0, 6).map(line).join("\n").slice(0, 1000), tag: g[0].fire_at };
     const r = await send(g[0].user_id, note, c);
     sent += r.sent;

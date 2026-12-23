@@ -234,7 +234,7 @@ const drawCare=()=>{
   $('care').hidden=!careOpen;
   $('care').innerHTML=careOpen?`<div class="row" style="margin-top:12px"><button class="primary" data-new="care">New session note</button>${data.care.length?'<button class="plain" id="careCopy">Save a copy</button>':''}</div><div class="cards">`+[...data.care].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>noteCard('care',{id:x.id,body:[x.body,x.takeaway&&'Taking away: '+x.takeaway,x.next&&'Next time: '+x.next].filter(Boolean).join('\n')},fmtDay(x.date),'')).join('')+'</div>':'';
 };
-const DRAW={settings:()=>{loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawMove();drawTiles();drawTraining();drawRoutine()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:drawDay};
+const DRAW={settings:()=>{loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawMove();drawTiles();drawTraining();drawRoutine();drawBack()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:()=>{drawDay();drawBack()}};
 const render=name=>DRAW[name]();
 const renderAll=()=>NAMES.forEach(n=>n==='settings'||render(n));
 
@@ -248,7 +248,7 @@ const go=name=>{
   for(const[k]of TABS)$('t-'+k).hidden=k!==name;
   $('tabs').innerHTML=TABS.map(([k,l,p])=>`<button data-tab="${k}" ${k===name?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${l}</button>`+(k==='notes'?'<button id="plus" aria-label="Add something"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>Add</span></button>':'')).join('');
 };
-addEventListener('hashchange',()=>{go(location.hash.slice(1));scrollTo(0,0)});
+addEventListener('hashchange',()=>{if(openFrom(location.hash.slice(1)))return;go(location.hash.slice(1));scrollTo(0,0)});
 
 /* ---------- the sheet for adding and editing ---------- */
 const field=(k,l,v,attrs='')=>`<label for="f-${k}">${l}<input id="f-${k}" name="${k}" value="${esc(v)}" ${attrs}></label>`;
@@ -262,9 +262,11 @@ const SHEETS={
     +pick('kind','Type',x.kind||'task',[['task','Task or reminder'],['event','Event']])
     +`<div class="two">${field('date','Day',x.date,'type="date"')}${field('time','Time',x.time,'type="time"')}</div>`
     +pick('repeat','Repeats',x.repeat,[['','Never'],['daily','Every day'],['weekly','Every week'],['monthly','Every month'],['yearly','Every year']])
+    +pick('session','Counseling session?',x.session?'1':'',[['','No'],['1','Yes']])+'<p class="soft">A session alerts you an hour before, and again an hour after it starts to jot down a takeaway. Alerts and your calendar only ever call it an appointment.</p>'
+    +(x.session?'<div><button type="button" class="plain" data-act="prep">What I want to bring up</button></div>':'')
     +area('note','Details',x.note)+link(x.link)
     +pick('alert','Alert',x.alert,ALERTS)+'<p class="soft">Usual means at the time for tasks, 30 minutes before for events, and 9 AM when there is no time.</p>',
-    clean:(v,x)=>({kind:v.kind,title:v.title.trim(),date:v.date||(v.time?today():''),time:v.time,repeat:v.repeat,alert:v.alert,note:v.note,done:!!x.done,...(x.doneOn?{doneOn:x.doneOn}:{})})},
+    clean:(v,x)=>({kind:v.kind,title:v.title.trim(),date:v.date||(v.time?today():''),time:v.time,repeat:v.repeat,alert:v.alert,session:!!v.session,note:v.note,...(x.doneDay?{doneDay:x.doneDay}:{}),done:!!x.done,...(x.doneOn?{doneOn:x.doneOn}:{})})},
   notes:{name:'note',need:'body',html:x=>field('title','Title',x.title,'autocomplete="off"')+area('body','Note',x.body)+pick('pin','Keep at the top',x.pin?'1':'',[['','No'],['1','Yes']])+link(x.link),
     clean:v=>({title:v.title.trim(),body:v.body,pin:!!v.pin})},
   workouts:{name:'workout',need:'type',html:x=>field('type','What did you do?',x.type,'autocomplete="off"')+`<div class="chips">${KINDS.map(k=>`<button type="button" data-fill="${k}">${k}</button>`).join('')}</div>`
@@ -272,7 +274,7 @@ const SHEETS={
     +pick('effort','Effort',x.effort,[['','Skip'],['Easy','Easy'],['Steady','Steady'],['Hard','Hard']])+area('note','How it went',x.note,'How you felt')+(x.sets?.length?`<p class="soft">${esc(setLine(x.sets))}</p>`:''),
     clean:v=>({type:v.type.trim(),date:v.date||today(),time:v.time,minutes:Math.max(0,Math.round(parseFloat(v.minutes)||0)),distance:v.distance.trim(),effort:v.effort,note:v.note})},
   calm:{name:'calming thing',need:'text',html:x=>area('text','What helps?',x.text),clean:v=>({text:v.text.trim()})},
-  care:{name:'session note',need:'body',html:x=>field('date','Session day (blank is today)',x.date,'type="date"')+area('body','What came up',x.body)+area('takeaway','What I am taking away',x.takeaway)+area('next','To bring up next time',x.next),
+  care:{name:'session note',focus:'body',any:['body','takeaway','next'],html:x=>field('date','Session day (blank is today)',x.date,'type="date"')+area('body','What came up',x.body)+area('takeaway','What I am taking away',x.takeaway)+area('next','To bring up next time',x.next),
     clean:v=>({date:v.date||today(),body:v.body,takeaway:v.takeaway,next:v.next})},
   import:{title:'Paste workouts',need:'text',html:x=>`<p class="soft">One workout per line: day, start time, type, minutes, distance.</p>`+area('text','Claude\'s answer',x.text,'2026-12-22, 18:05, Running, 32, 3.1 mi')}
 };
@@ -285,7 +287,7 @@ const openSheet=(kind,id,draft,restored)=>{
   $('form').innerHTML=`<h2 id="sheetTitle">${s.title||(id?'Edit ':'New ')+s.name}</h2>${s.html(x)}<p id="err" role="alert" hidden></p><div class="acts"><button class="primary" id="save">Save</button><button type="button" class="plain" id="cancel">Cancel</button>${id?'<button type="button" class="plain late" id="del">Delete</button>':''}</div>`;
   was=JSON.stringify(restored?{}:values());
   if(!$('sheet').open)$('sheet').showModal();
-  if(!id&&s.need)$('f-'+(kind==='care'?'body':s.need)).focus();
+  if(!id&&(s.focus||s.need))$('f-'+(s.focus||s.need)).focus();
 };
 const closeSheet=()=>{sheet=null;stopRest();$('sheet').close();$('form').innerHTML=''};
 const tryClose=()=>{
@@ -302,6 +304,7 @@ const readWorkouts=text=>text.split('\n').map(l=>{
 $('form').onsubmit=async e=>{
   e.preventDefault();if(!sheet)return;
   const now=sheet,{kind,id,orig}=now,s=SHEETS[kind],v=values(),btn=$('save');
+  if(s.any&&!s.any.some(k=>v[k].trim())){complain('Write something first.');return}
   if(s.need&&!v[s.need].trim()){complain('Fill in "'+$('f-'+s.need).closest('label').firstChild.textContent+'" first.');return}
   btn.disabled=true;btn.textContent='Saving';
   try{
@@ -357,6 +360,7 @@ const finish=async id=>{
   if(x.done){next={...old,done:false};delete next.doneOn}
   else if(x.repeat&&x.date)next={...old,date:nextDate(x.date,x.repeat)};
   else next={...old,done:true,doneOn:today()};
+  if(x.session&&!x.done&&x.date)next.doneDay=x.date; // the takeaway nudge still comes after an early tick
   try{await put('items',id,next);if(!x.done)toast(x.repeat&&x.date?'Done. Next one: '+fmtDay(next.date):'Done',()=>put('items',id,old))}catch{failed()}
 };
 document.addEventListener('click',async e=>{
@@ -530,6 +534,55 @@ $('form').addEventListener('input',e=>{
   keepDraft();
 });
 
+/* ---------- before and after a session ---------- */
+const lastCare=()=>[...data.care].sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.created||0)-(a.created||0))[0];
+let prepFor=null;
+SHEETS.prep={title:'What I want to bring up',html:()=>area('next','Only shown here, inside the app',prepFor?.next,'Anything on your mind for this one'),
+  save:async v=>{
+    if(prepFor)await put('care',prepFor.id,{...strip(prepFor),...find('care',prepFor.id)&&strip(find('care',prepFor.id)),next:v.next});
+    else if(v.next.trim())await put('care',null,{date:today(),body:'',takeaway:'',next:v.next,created:Date.now()});
+    toast('Saved');
+  }};
+const openPrep=()=>{prepFor=lastCare()||null;openSheet('prep')};
+const openKeep=day=>{
+  const x=data.care.find(c=>c.date===day&&(c.body||c.takeaway));
+  x?openSheet('care',x.id):openSheet('care',null,{date:day});$('f-takeaway').focus();
+};
+// Alerts about a session open the right page. Returns true when the address was one of those.
+const openFrom=(where,tries=40)=>{
+  const keep=where.match(/^keep-(\d{4}-\d\d-\d\d)$/);
+  if(where!=='prep'&&!keep)return false;
+  if(!ready.care){if(tries)setTimeout(openFrom,300,where,tries-1);return true}
+  if(sheet){toast('Close what you have open, then tap this.',async()=>{openFrom(where)},'Open');return true}
+  history.replaceState(null,'','#calm');go('calm');keep?openKeep(keep[1]):openPrep();
+  return true;
+};
+navigator.serviceWorker?.addEventListener('message',e=>{if(me&&e.data?.go)openFrom(e.data.go)});
+
+/* ---------- look back: moods next to workouts ---------- */
+let backBy='week',backOff=0,backDay='';
+const drawBack=()=>{
+  const t=today(),d0=toDate(t,'12:00');let from,n;
+  if(backBy==='week'){from=shift(t,-d0.getDay()-7*backOff);n=7}
+  else{const m=new Date(d0.getFullYear(),d0.getMonth()-backOff,1,12);from=iso(m);n=new Date(m.getFullYear(),m.getMonth()+1,0).getDate()}
+  const days=Array.from({length:n},(_,i)=>{const day=shift(from,i),w=data.workouts.filter(x=>x.date===day);return{day,mood:find('days',day)?.mood||0,w,min:w.reduce((s,x)=>s+(+x.minutes||0),0)}});
+  const line=d=>`${fmtDay(d.day)}: `+([d.mood?'felt '+MOODS[d.mood-1].toLowerCase():'',...d.w.map(x=>x.type+(+x.minutes?` ${+x.minutes} min`:''))].filter(Boolean).join(', ')||'nothing logged');
+  const step=290/n,X=i=>56+step*(i+.5),top=Math.max(60,...days.map(d=>d.min)),Y=m=>104-(m-1)*21,H=v=>Math.max(3,v/top*44),bar=Math.min(22,step-2);
+  if(!days.some(d=>d.day===backDay))backDay=days.some(d=>d.day===t)?t:from;
+  const k=days.findIndex(d=>d.day===backDay),some=days.some(d=>d.mood||d.w.length);
+  const name=backBy==='week'?(backOff?fmtDay(from)+' to '+fmtDay(shift(from,6)):'This week'):toDate(from).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  $('back').innerHTML=`<h2>Look back</h2><div class="card"><div class="row between"><div class="chips">${[['week','Week'],['month','Month']].map(([v,l])=>`<button data-act="backBy" data-by="${v}" aria-pressed="${v===backBy}">${l}</button>`).join('')}</div><div class="row"><button class="plain" data-act="backGo" data-n="1" aria-label="Earlier">‹</button><button class="plain" data-act="backGo" data-n="-1" aria-label="Later" ${backOff?'':'disabled style="opacity:.4"'}>›</button></div></div>
+    <p style="margin-top:12px"><b>${esc(name)}</b></p><p class="soft" aria-live="polite" id="backLine">${esc(line(days[k]))}</p>
+    <svg id="backChart" viewBox="0 0 360 200" role="img" aria-label="Mood and workout minutes for each day of ${esc(name)}. The list below has the same details.">
+      <rect x="${X(k)-step/2}" y="8" width="${step}" height="164" fill="#1e222b" rx="4"/>
+      ${MOODS.map((m,i)=>`<path d="M56 ${Y(i+1)}H346" stroke="#2a2f3a"/><text x="48" y="${Y(i+1)+4}" text-anchor="end">${m}</text>`).join('')}
+      <path d="M56 172H346" stroke="#2a2f3a"/><text x="48" y="168" text-anchor="end">Workout</text>
+      ${days.map((d,i)=>(d.mood?`<circle cx="${X(i)}" cy="${Y(d.mood)}" r="${n>7?4:6}" fill="#d4a73a"/>`:'')+(d.w.length?`<path d="M${X(i)-bar/2} 172v${-H(d.min)+3}q0-3 3-3h${bar-6}q3 0 3 3v${H(d.min)-3}Z" fill="#7d97ad"/>`:'')+(n===7||i%7===0?`<text x="${X(i)}" y="190" text-anchor="middle">${n===7?DAYS[i]:i+1}</text>`:'')).join('')}
+    </svg>${some?`<details style="margin-top:4px"><summary>Day by day</summary><ul style="margin:0;padding-left:18px">${days.filter(d=>d.mood||d.w.length).map(d=>`<li>${esc(line(d))}</li>`).join('')}</ul></details>`:'<p class="soft">Nothing logged here. Blank days are fine.</p>'}</div>`;
+  drawBack.pick=e=>{const b=$('backChart').getBoundingClientRect(),i=Math.floor(((e.clientX-b.left)/b.width*360-56)/step);if(days[i]&&days[i].day!==backDay){backDay=days[i].day;drawBack()}};
+};
+$('back').addEventListener('click',e=>e.target.closest('#backChart')&&drawBack.pick(e));
+
 /* ---------- alerts ---------- */
 const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
 const installed=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
@@ -580,6 +633,9 @@ SHEETS.settings={title:'Settings',html:()=>{
   <div><b>Bring things over</b><p class="soft" style="margin:4px 0 10px">Choose the file saved from the first hub. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>
   <div><b>Account</b><p class="soft" style="margin:4px 0 10px">Signed in as ${esc(me?.email)}</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div></div>`}};
 const ACTS={
+  prep:()=>{if(JSON.stringify(values())!==was)throw new Error('Save your changes first.');closeSheet();openPrep()},
+  backBy:b=>{backBy=b.dataset.by;backOff=0;drawBack()},
+  backGo:b=>{backOff=Math.max(0,backOff+ +b.dataset.n);drawBack()},
   lift:b=>{liftShown=b.dataset.ex;drawLifts()},
   alerts:async()=>{const inSheet=$('sheet').open;if(inSheet)closeSheet();await alertsOn()},
   alertsOff:async()=>{await alertsOff();openSettings();toast('Alerts are off on this device.')},
@@ -646,7 +702,7 @@ const open=async()=>{
   const {data:{session}}=await sb.auth.getSession();
   if(!session){const m=location.hash.match(/^#setup=([\w-]+)$/);return gate(m?m[1]:null)}
   me=session.user;$('gate').hidden=true;$('gate').innerHTML='';$('app').hidden=false;
-  go(location.hash.slice(1)||'today');renderAll();drawNudge();connect();
+  const from=location.hash.slice(1);go(from||'today');renderAll();drawNudge();connect();openFrom(from);
   if(pushState()==='on')subscribe().catch(()=>{}); // keeps this device's address and time zone fresh
 };
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&me)location.reload()});
