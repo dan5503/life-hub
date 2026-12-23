@@ -176,5 +176,11 @@ fieldset{border:0;margin:0;padding:0}legend{padding:0;font-size:14px;font-weight
 .moods label:has(:checked){background:var(--main);border-color:var(--main);color:var(--onmain);font-weight:700}
 .moods label:has(:focus-visible){outline:2px solid var(--main2);outline-offset:2px}
 .mailrow{flex-wrap:nowrap;margin-bottom:12px}.mailrow span{min-width:0;overflow-wrap:anywhere}.mailrow button{flex:none}
-.help summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--main2);font-weight:600}.help ul{margin:0;padding-left:20px;display:grid;gap:8px}
+.help summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--main2);font-weight:600}.help ul,.help ol{margin:0;padding-left:20px;display:grid;gap:8px}
 .warn{color:var(--late)}
+#stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:8px;margin-top:10px}
+#stats .tile b{font-size:24px;margin:4px 0;overflow-wrap:anywhere}#stats small{font-size:14px;font-weight:500;color:var(--soft)}#stats [aria-pressed=true]{border-color:var(--main);outline:1px solid var(--main)}
+#healthChart{display:block;width:100%;max-width:640px;touch-action:pan-y}#healthChart text{fill:var(--soft);font-size:11px}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:359px){nav button{font-size:11.5px}}
+#stats .tile{display:grid;align-content:start}

@@ -71,14 +71,15 @@
 </main></section>
 
 <section id="t-move" hidden><main>
-  <div class="row between top"><h1>Move</h1><button class="primary" data-new="workouts">Log workout</button></div>
+  <div class="row between top"><h1>Workouts</h1><button class="primary" data-new="workouts">Log workout</button></div>
   <div id="routine"></div>
   <div id="lifts"></div>
-  <div class="cols"><div><div class="figs" id="figs"></div><div id="month"></div></div>
+  <div id="health"></div>
+  <div class="cols"><div><h2>Your month</h2><div class="figs" id="figs" style="margin-top:10px"></div><div id="month"></div></div>
   <div class="side"><h2>Workout log</h2><div id="workouts"></div></div>
-  <div><h2>Bring in Apple Watch workouts</h2>
-  <p class="soft">This app can't read your Watch by itself. The Claude app on your iPhone can read Apple Health on paid US plans, so ask it there, then paste its answer here.</p>
-  <div class="row" style="margin-top:12px"><button class="plain" id="copyAsk">Copy the question</button><button class="plain" data-new="import">Paste the answer</button></div></div></div>
+  <div><details class="help" style="margin-top:14px"><summary>Add Watch workouts by hand</summary>
+  <p class="soft">If the automatic connection isn't on, the Claude app on your iPhone can read Apple Health on paid US plans. Ask it there, then paste its answer here.</p>
+  <div class="row" style="margin-top:12px"><button class="plain" id="copyAsk">Copy the question</button><button class="plain" data-new="import">Paste the answer</button></div></details></div></div>
 </main></section>
 
 <section id="t-calm" hidden><main>
