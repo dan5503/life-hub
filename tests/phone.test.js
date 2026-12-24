@@ -59,7 +59,7 @@ test('notes arrive once, update when changed, and are never removed', () => {
   assert.equal(planNotes([], seen).patch.length, 0);
 });
 
-test('every calendar starts on, the owner can turn one off, and the hub's own feed is left out', () => {
+test('every calendar starts on, the owner can turn one off, and the feed from the hub itself is left out', () => {
   const c = pickCalendars('Home\nLife Hub\nHome\nme@example.com\nFamily', { Family: false });
   assert.deepEqual(c.filter(x => x.on).map(x => x.name), ['Home', 'me@example.com']);
   assert.equal(allowed(c), '|Home|\n|me@example.com|');
