@@ -8,7 +8,7 @@ addEventListener('activate',e=>e.waitUntil((async()=>{
 })()));
 addEventListener('fetch',e=>{
   const u=new URL(e.request.url);
-  if(e.request.method!=='GET'||!u.href.startsWith(registration.scope))return;
+  if(e.request.method!=='GET'||!u.href.startsWith(registration.scope)||u.pathname.endsWith('.shortcut'))return;
   e.respondWith((async()=>{
     const c=await caches.open(CACHE);
     try{
