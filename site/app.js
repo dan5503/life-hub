@@ -179,6 +179,9 @@ const MOODS=['Rough','Low','Okay','Good','Great'];
 const WINS=[['morning','Get done','One task that matters'],['move','Move','A workout, a walk, a stretch'],['mind','Mind','Something good for your head']];
 let paceFor='';const paceTimers={};
 const dayOf=day=>find('days',day)||{id:day};
+// Move checks itself off once a workout is in for the day. One the Watch only guessed at waits until you say what it was.
+const workedOut=()=>data.workouts.some(x=>x.date===today()&&(x.plan||!unnamed(x)));
+const isWon=k=>{const v=dayOf(today())[k+'Done'];return k==='move'?v??workedOut():!!v};
 const drawDay=()=>{
   const t=today(),d=dayOf(t),off=!ready.days;
   if(paceFor!==t){ // built once a day, then patched in place so typing and taps are never lost
@@ -190,7 +193,7 @@ const drawDay=()=>{
   for(const b of $('mood').children){b.disabled=off;b.setAttribute('aria-pressed',d.mood===+b.dataset.mood)}
   for(const el of $('pace').querySelectorAll('[data-pace],[data-pdone]')){
     el.disabled=off;const k=el.dataset.pace;
-    if(!k)el.setAttribute('aria-checked',!!d[el.dataset.pdone+'Done']);
+    if(!k)el.setAttribute('aria-checked',isWon(el.dataset.pdone));
     else if(el!==document.activeElement&&!paceTimers[k]&&el.value!==(d[k]||''))el.value=d[k]||'';
   }
 };
@@ -250,7 +253,7 @@ const drawCare=()=>{
   $('care').hidden=!careOpen;
   $('care').innerHTML=careOpen?`<div class="row" style="margin-top:12px"><button class="primary" data-new="care">New session note</button>${data.care.length?'<button class="plain" id="careCopy">Save a copy</button>':''}</div><div class="cards">`+[...data.care].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>noteCard('care',{id:x.id,body:[x.body,x.takeaway&&'Taking away: '+x.takeaway,x.next&&'Next time: '+x.next].filter(Boolean).join('\n')},fmtDay(x.date),'')).join('')+'</div>':'';
 };
-const DRAW={health:()=>drawHealth(),settings:()=>{drawToday();drawPlan();drawPhoneCals();loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawMove();drawTiles();drawTraining();drawRoutine();drawBack()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:()=>{drawDay();drawBack();drawToday()}};
+const DRAW={health:()=>drawHealth(),settings:()=>{drawToday();drawPlan();drawPhoneCals();loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawDay();drawMove();drawTiles();drawTraining();drawRoutine();drawBack()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:()=>{drawDay();drawBack();drawToday()}};
 const render=name=>DRAW[name]();
 const renderAll=()=>NAMES.forEach(n=>n==='settings'||render(n));
 
@@ -398,7 +401,7 @@ document.addEventListener('click',async e=>{
   else if(d.logday){const on=data.workouts.filter(x=>x.date===d.logday);on.length===1?openSheet('workouts',on[0].id):openSheet('workouts',null,{date:d.logday})}
   else if(d.plan){planTab=d.plan;drawPlan()}
   else if(d.mood){const n=+d.mood;saveDay(today(),{mood:dayOf(today()).mood===n?0:n});drawDay()}
-  else if(d.pdone){const k=d.pdone+'Done';saveDay(today(),{[k]:!dayOf(today())[k]});drawDay()}
+  else if(d.pdone){const k=d.pdone,on=!isWon(k);saveDay(today(),{[k+'Done']:k==='move'&&!on&&!workedOut()?null:on});drawDay()}
   else if(d.idea)put('calm',null,{text:d.idea,created:Date.now()}).catch(failed);
   else if(d.fill)$('f-type').value=d.fill;
   else if(b.id==='cancel')tryClose();
