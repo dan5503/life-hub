@@ -107,6 +107,8 @@ const busiest = (rs) => {
   return [...by.values()].sort((a, b) => sum(b) - sum(a))[0] ?? [];
 };
 const NAMES = { steps: "step_count", active_energy: "active_energy", exercise: "apple_exercise_time", resting_heart_rate: "resting_heart_rate", hrv: "heart_rate_variability", weight: "weight_body_mass", vo2: "vo2_max" };
+// "The last 7 days" starts partway through a day, so the oldest day's total would be too low.
+const wholeDays = (days) => days.size > 1 ? [...days].sort((a, b) => a[0].localeCompare(b[0])).slice(1) : [...days];
 const stampOf = (w) => `${w.date} ${w.time || "00:00"}`;
 
 const shortcutMetrics = (samples) => {
@@ -115,10 +117,10 @@ const shortcutMetrics = (samples) => {
     const rs = rows(samples?.[group]).filter((r) => r.n !== null);
     const days = Map.groupBy(rs, (r) => r.at.date), adds = METRICS[name][1] === "sum";
     const unit = samples?.[group]?.unit || (rs[0]?.text.match(/[a-z]+/i)?.[0] ?? "");
-    out.push({ name, units: unit, data: [...days.values()].flatMap((d) => adds ? busiest(d) : d).map((r) => ({ date: stampOf(r.at), qty: r.n })) });
+    out.push({ name, units: unit, data: (adds ? wholeDays(days) : [...days]).flatMap(([, d]) => adds ? busiest(d) : d).map((r) => ({ date: stampOf(r.at), qty: r.n })) });
   }
   const nights = Map.groupBy(rows(samples?.sleep).filter((r) => r.end.date && /^(asleep|core|rem|deep|unspecified)/i.test(r.text)), (r) => r.end.date);
-  out.push({ name: "sleep_analysis", data: [...nights].map(([day, rs]) => ({ date: day + " 12:00", totalSleep: covered(rs) / 60 })) });
+  out.push({ name: "sleep_analysis", data: wholeDays(nights).map(([day, rs]) => ({ date: day + " 12:00", totalSleep: covered(rs) / 60 })) });
   return out;
 };
 const minuteOf = (w) => Date.parse(`${w.date}T${w.time || "00:00"}Z`) / 6e4;

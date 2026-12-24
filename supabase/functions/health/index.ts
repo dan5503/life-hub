@@ -10,8 +10,9 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const reply = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+// The iPhone shortcut shows message to its owner, so errors carry one too.
+const reply = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body.error ? { ...body, message: body.error } : body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const rpc = async (name: string, args = {}) => {
   const { data, error } = await db.rpc(name, args);
   if (error) throw new Error(name + ": " + error.message);

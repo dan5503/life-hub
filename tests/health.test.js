@@ -105,3 +105,7 @@ test('a Watch that checks every few seconds all day does not make the whole day 
   for (let m = 0; m < 1440; m++) for (let s = 0; s < 60; s += 10) { start.push(at(m, s)); value.push(m >= 600 && m < 645 ? '125' : '68'); }
   assert.deepEqual(seen(findWorkouts({ heart_rate: { start: start.join('\n'), value: value.join('\n') } })), [['Workout', '2027-01-04', '10:00', 45, '']]);
 });
+test('the oldest day of several is left out of totals, since it may be cut short', () => {
+  const start = '2027-01-03T14:00:00-05:00\n2027-01-04T00:00:00-05:00', two = value => ({ start, value });
+  assert.deepEqual(readDays({ samples: { steps: two('900\n8000'), hrv: two('40\n50') } }).days.sort((a, b) => a.date.localeCompare(b.date)), [{ date: '2027-01-03', hrv: 40 }, { date: '2027-01-04', steps: 8000, hrv: 50 }]);
+});
