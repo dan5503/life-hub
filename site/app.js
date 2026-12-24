@@ -253,7 +253,7 @@ const go=name=>{
   for(const[k]of TABS)$('t-'+k).hidden=k!==name;
   $('tabs').innerHTML=TABS.map(([k,l,p])=>`<button data-tab="${k}" ${k===name?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${l}</button>`+(k==='notes'?'<button id="plus" aria-label="Add something"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>Add</span></button>':'')).join('');
 };
-addEventListener('hashchange',()=>{if(openFrom(location.hash.slice(1)))return;go(location.hash.slice(1));scrollTo(0,0)});
+addEventListener('hashchange',()=>{if(/^#(setup|reset)=/.test(location.hash)){location.reload();return}if(openFrom(location.hash.slice(1)))return;go(location.hash.slice(1));scrollTo(0,0)});
 
 /* ---------- the sheet for adding and editing ---------- */
 const field=(k,l,v,attrs='')=>`<label for="f-${k}">${l}<input id="f-${k}" name="${k}" value="${esc(v)}" ${attrs}></label>`;
@@ -310,7 +310,7 @@ const readWorkouts=text=>text.split('\n').map(l=>{
 $('form').onsubmit=async e=>{
   e.preventDefault();if(!sheet)return;
   if(sheet.kind==='settings'){ // nothing here is saved as a form, above all not a password: Enter presses the button beside the field
-    const act={calName:'calAdd',calUrl:'calAdd',mailAddr:'mailAdd',mailPass:'mailAdd'}[document.activeElement?.name];
+    const act={calName:'calAdd',calUrl:'calAdd',mailAddr:'mailAdd',mailPass:'mailAdd',pwOld:'pwSave',pwNew:'pwSave'}[document.activeElement?.name];
     if(act)$('form').querySelector(`[data-act=${act}]`).click();
     return;
   }
@@ -811,6 +811,8 @@ const WATCH_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Ap
   <li><b>Choose workouts</b><p class="soft">Data Type: Workouts, Version 2. Route data and workout metrics: off. Date Range: Previous 7 Days. Sync Frequency: 1 hour. Turn on Enabled, save, and tap Run Now.</p></li>
   <li><b>Make a second one for health numbers</b><p class="soft">Same steps, named Health, with Data Type: Health Metrics. Pick steps, active energy, exercise time, resting heart rate, heart rate variability, sleep, weight and VO2 max. Turn on Summarize Data, by day if it asks.</p></li></ol>
   <p class="soft" style="margin-top:14px">It sends while your iPhone is unlocked, so new workouts can take a while to appear.</p></details>`;
+const SHOW='<label class="opt"><input type="checkbox" class="box" data-show><span>Show password</span></label>';
+document.addEventListener('change',e=>{if(e.target.matches('[data-show]'))for(const i of e.target.closest('form').querySelectorAll('[autocomplete$="-password"]'))i.type=e.target.checked?'text':'password'});
 const part=(id,title,state,body)=>`<details class="part" id="${id}" name="settings"><summary><span><b>${title}</b><small class="soft">${state}</small></span></summary><div>${body}</div></details>`;
 SHEETS.settings={title:'Settings',html:()=>{
   const s=pushState(),cals=find('settings','calendars')?.list||[];
@@ -823,8 +825,20 @@ SHEETS.settings={title:'Settings',html:()=>{
     <p style="margin-top:20px"><b>See the hub in your calendar</b></p><p class="soft" style="margin:4px 0 10px">Names and times only. Keep the link to yourself.</p><div class="row"><button type="button" class="plain" data-act="feed">Get the calendar link</button></div><div id="feedOut" class="soft"></div>`)
   +part('watchSet','Connect my iPhone','Apple Watch and health numbers',`<div id="watchOut"><p class="soft">Loading…</p></div>${WATCH_STEPS}`)
   +part('moveSet','Bring things over','From the first hub',`<p class="soft" style="margin-bottom:10px">Choose the file you saved there. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden>`)
-  +part('meSet','Account',esc(me?.email),'<div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div>')}};
+  +part('meSet','Account',esc(me?.email),`<p style="margin-bottom:10px"><b>Change password</b></p><input type="email" autocomplete="username" value="${esc(me?.email)}" hidden>${field('pwOld','Current password','','type="password" autocomplete="current-password"')}<div style="height:10px"></div>${field('pwNew','New password, at least 10 characters','','type="password" autocomplete="new-password"')}${SHOW}<div class="row" style="margin-top:4px"><button type="button" class="primary" data-act="pwSave">Change password</button></div>
+    <p class="soft" style="margin:10px 0 20px">Your other devices may ask you to sign in again.</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div>`)}};
 const ACTS={
+  pwSave:async()=>{
+    const{pwOld:old,pwNew:fresh}=values();
+    if(!old||!fresh)throw new Error('Fill in your current password and the new one.');
+    if(fresh.length<10)throw new Error('Use at least 10 characters for the new password.');
+    if(fresh===old)throw new Error('The new password is the same as the current one.');
+    const check=await sb.auth.signInWithPassword({email:me.email,password:old}); // someone holding an unlocked phone can't change it
+    if(check.error)throw new Error(check.error.status===400?"That isn't your current password.":"Couldn't check your password. Try again in a minute.");
+    const{error}=await sb.auth.updateUser({password:fresh,current_password:old});
+    if(error)throw new Error(error.code==='weak_password'?'That password is too easy to guess. Try a longer one.':"The password didn't change. Try again in a minute.");
+    openSettings('meSet');toast('Password changed.');
+  },
   mailKind:b=>{mailKind=b.dataset.k;drawMailAdd()},
   noMail:()=>{localStorage.setItem('lifehub-nomail','1');drawMailCard()},
   count:b=>countIn(waiting().filter(h=>h.id===b.dataset.id)),
@@ -898,12 +912,13 @@ document.addEventListener('click',async e=>{
 });
 
 /* ---------- signing in ---------- */
-const gate=code=>{
+// Three doors: sign in, make the account with a setup code, or choose a new password with a reset code.
+const gate=(code,reset=false)=>{
   const setup=code!==null;
   $('app').hidden=true;$('gate').hidden=false;
-  $('gate').innerHTML=`<img src="icons/192.png" alt=""><h1>${setup?'Set up Life Hub':'Life Hub'}</h1><p class="soft">${setup?'Make the one account that can open this hub.':'Private. Sign in to open it.'}</p>
-  <form novalidate>${setup?field('code','Setup code',code,'autocomplete="off" autocapitalize="off"')+field('name','What should it call you?','','autocomplete="given-name"'):''}${field('email','Email','','type="email" autocomplete="username" inputmode="email"')}${field('password','Password','',`type="password" autocomplete="${setup?'new-password':'current-password'}"`)}${setup?'<p class="soft">At least 10 characters. Let your phone suggest and save one.</p>':''}
-  <p class="late" id="gateErr" role="alert" hidden></p><button class="primary">${setup?'Create my account':'Sign in'}</button><button type="button" class="plain" id="gateSwap">${setup?'I already have an account':'I have a setup code'}</button></form>`;
+  $('gate').innerHTML=`<img src="icons/192.png" alt=""><h1>${reset?'Choose a new password':setup?'Set up Life Hub':'Life Hub'}</h1><p class="soft">${reset?'Use the same email as before. Everything you saved stays.':setup?'Make the one account that can open this hub.':'Private. Sign in to open it.'}</p>
+  <form novalidate>${reset?`<input type="hidden" name="code" value="${esc(code)}">`:setup?field('code','Setup code',code,'autocomplete="off" autocapitalize="off"')+field('name','What should it call you?','','autocomplete="given-name"'):''}${field('email','Email','','type="email" autocomplete="username" inputmode="email"')}${field('password',reset?'New password':'Password','',`type="password" autocomplete="${setup?'new-password':'current-password'}"`)}${SHOW}${setup?'<p class="soft">At least 10 characters. Let your phone suggest and save one.</p>':''}
+  <p class="late" id="gateErr" role="alert" hidden></p><button class="primary">${reset?'Save and sign in':setup?'Create my account':'Sign in'}</button><button type="button" class="plain" id="gateSwap">${setup?'I know my password':'I have a setup code'}</button>${setup?'':'<details class="help" style="margin:0"><summary>Forgot your password?</summary><p class="soft">Ask Claude for a reset link in your LIFE Hub project. It lets you choose a new one, and everything you saved stays.</p></details>'}</form>`;
   $('gateSwap').onclick=()=>gate(setup?null:'');
   $('gate').querySelector('form').onsubmit=async e=>{
     e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f)),btn=f.querySelector('.primary'),err=t=>{$('gateErr').textContent=t;$('gateErr').hidden=false};
@@ -912,13 +927,14 @@ const gate=code=>{
       if(setup)await callHub('claim',{...v,email,tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
       const {error}=await sb.auth.signInWithPassword({email,password:v.password});
       if(error)throw new Error(error.status===400?"That email and password don't match.":"Couldn't sign in. Check your connection and try again.");
-      history.replaceState(null,'','#today');open();
+      history.replaceState(null,'','#today');me?location.reload():open();
     }catch(x){err(x.message);btn.disabled=false}
   };
 };
 const open=async()=>{
   const {data:{session}}=await sb.auth.getSession();
-  if(!session){const m=location.hash.match(/^#setup=([\w-]+)$/);return gate(m?m[1]:null)}
+  const [,kind,code]=location.hash.match(/^#(setup|reset)=([\w-]+)$/)||[];
+  if(!session||kind==='reset')return gate(code??null,kind==='reset');
   me=session.user;$('gate').hidden=true;$('gate').innerHTML='';$('app').hidden=false;
   const from=location.hash.slice(1);go(from||'today');renderAll();drawNudge();connect();openFrom(from);
   callMail('list').then(r=>drawMail(r.accounts),()=>{});
