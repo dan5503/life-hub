@@ -105,10 +105,10 @@ const phoneEvents=()=>{
   const on=new Set(phoneCals().filter(c=>c.on).map(c=>c.name));
   return(find('settings','phoneCalendar')?.events||[]).filter(e=>on.has(e.from)).map(e=>({kind:'event',cal:e.from,title:e.title,date:e.date,time:e.time,note:e.place}));
 };
-// The same event often sits in two calendars, such as two holiday lists. It shows once.
+// The same event often sits in two calendars, such as two holiday lists, or was added here too. It shows once.
 const withCal=()=>{
-  const seen=new Set();
-  return[...data.items,...[...cal,...phoneEvents()].filter(e=>{const k=[String(e.title).trim().toLowerCase(),e.date,e.time||''].join('|');return!seen.has(k)&&seen.add(k)})];
+  const key=e=>[String(e.title).trim().toLowerCase(),e.date,e.time||''].join('|'),seen=new Set(data.items.filter(x=>x.kind==='event').map(key));
+  return[...data.items,...[...cal,...phoneEvents()].filter(e=>{const k=key(e);return!seen.has(k)&&seen.add(k)})];
 };
 const loadCal=async(force)=>{
   if(!ready.settings||(!force&&Date.now()-calAt<15*6e4))return[];
@@ -849,7 +849,7 @@ const RUN='<a class="plain linkish" href="shortcuts://run-shortcut?name=Send%20t
 const drawPhoneCals=()=>{
   const el=$('calPick');if(!el)return;
   const all=phoneCals();el.hidden=!all.length;if(!all.length)return;
-  el.innerHTML=`<p style="margin-top:22px"><b>Which iPhone calendars should show here?</b></p><p class="soft" style="margin:4px 0 6px">Your phone sends every calendar's name, but events only from the ones you turn on. Leave work off to keep it out.</p>
+  el.innerHTML=`<p style="margin-top:22px"><b>Which iPhone calendars should show here?</b></p><p class="soft" style="margin:4px 0 6px">All of them are on, to match your Calendar app. Turn off any you don't want here, and its events stay on your phone.</p>
     ${all.map(c=>`<label class="opt"><input type="checkbox" class="box" data-cal="${esc(c.name)}" ${c.on?'checked':''}><span>${esc(c.name)}</span></label>`).join('')}
     ${all.some(c=>c.on&&!c.was)?`<p class="soft" style="margin:8px 0">Events from a calendar you just turned on come in the next time the shortcut runs.</p>${RUN}`:''}`;
 };

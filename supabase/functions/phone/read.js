@@ -110,9 +110,9 @@ export const planNotes = (rows, seen, now = Date.now()) => {
   return { add, patch, marks };
 };
 
-/** Calendars found on the phone. Work and unknown ones start off: only names that are plainly personal start on, and the owner's own choice wins. */
-export const pickCalendars = (text, choice = {}) => [...new Set(String(text ?? '').split(/\r?\n/).map(x => x.trim().slice(0, 100)).filter(Boolean))].sort().slice(0, 60)
-  .map(name => ({ name, on: typeof choice[name] === 'boolean' ? choice[name] : /^(home|personal|family|birthdays|(us |united states )?holidays( in (the )?united states)?)$/i.test(name) }));
+/** Calendars found on the phone. All of them are on, to match the phone, unless the owner turned one off. The hub's own feed is left out, since everything in it is here already. */
+export const pickCalendars = (text, choice = {}) => [...new Set(String(text ?? '').split(/\r?\n/).map(x => x.trim().slice(0, 100)).filter(x => x && x.toLowerCase() !== 'life hub'))].sort().slice(0, 60)
+  .map(name => ({ name, on: choice[name] !== false }));
 /** What the shortcut checks each event's calendar against. */
 export const allowed = calendars => calendars.filter(c => c.on).map(c => `|${c.name}|`).join('\n');
 
