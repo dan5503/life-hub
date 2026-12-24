@@ -432,11 +432,20 @@ const offerCount=(entries,said)=>{
   return true;
 };
 // Workouts that came in from the Watch by themselves in the last two days and could count, until you say yes or no.
-const waiting=()=>matches(data.workouts.filter(x=>x.source==='watch'&&!x.plan&&!x.extra&&x.date>=shift(today(),-1)&&x.date<=today()));
-// The Watch entry that recorded the session you are saving: same day, same kind, closest start.
-const watchFor=(kind,time)=>{
-  const at=t=>{const[h,m]=(t||'').split(':');return h?+h*60+ +m:9999},gap=x=>Math.abs(at(x.time)-at(time));
-  return data.workouts.filter(x=>x.source==='watch'&&!x.plan&&x.date===today()&&kindOf(x.type)===kind).sort((a,b)=>gap(a)-gap(b))[0];
+// One found from heart rate alone has no kind, so it could be any session still open, and you pick.
+const unnamed=x=>!!x.found&&!kindOf(x.type);
+const waiting=()=>{
+  const p=plan(),split=p&&getSplit(ROUTINE,p);if(!split?.rolling)return[];
+  const from=data.workouts.filter(x=>x.source==='watch'&&!x.plan&&!x.extra&&x.date>=shift(today(),-1)&&x.date<=today()).sort(byWhen),left=roundOf(split,data.workouts,today()).left;
+  const open=split.days.filter(d=>left.includes(d.id));
+  return[...matches(from.filter(x=>!unnamed(x))),...(open.length?from.filter(x=>unnamed(x)&&x.minutes>=15).map(x=>({id:x.id,split:split.id,open})):[])];
+};
+// The Watch entry that recorded the session you are saving: the same kind that day, or one of no known kind within 30 minutes of it.
+const watchFor=(kind,time,minutes)=>{
+  const at=t=>{const[h,m]=(t||'').split(':');return h?+h*60+ +m:NaN},from=at(time);
+  const gap=x=>{const a=at(x.time);return isNaN(a)?9999:Math.max(0,a-(from+minutes),from-(a+(+x.minutes||0)))};
+  return data.workouts.filter(x=>x.source==='watch'&&!x.plan&&x.date===today()&&(unnamed(x)?gap(x)<=30:kindOf(x.type)===kind))
+    .sort((a,b)=>gap(a)-gap(b)||unnamed(a)-unnamed(b)||Math.abs(at(a.time)-from)-Math.abs(at(b.time)-from))[0];
 };
 const unitOf=e=>e.unit==='seconds'?'sec':'reps';
 const targetLine=e=>`${e.sets} x ${e.target.reps[0]} to ${e.target.reps[1]} ${unitOf(e)}`+(e.target.lb?` at ${e.target.lb} lb`:'');
@@ -458,7 +467,7 @@ const drawRoutine=()=>{
   const start=draft?`<button class="primary" data-lift="${esc(draft.dayId)}">Continue workout</button>`:s.kind===s.workout.kind&&(s.round||p.startDate<=today())?'<button class="primary" data-lift="">Start workout</button>':`<button class="plain" data-lift="">${s.kind==='done'?'See the next one':'Do it today'}</button>`;
   $('trainToday').innerHTML=`<p style="margin:14px 0 10px"><b>${esc(big)}</b></p><div class="row">${start}</div>`;
   const [hit]=waiting(),done=hit&&find('workouts',hit.id);
-  const ask=hit?`<div class="card row between" style="margin-top:18px"><p style="flex:1 1 200px"><b>${esc(done.type)}, ${+done.minutes} min, from your Watch</b><br><span class="soft">Count it as ${esc(hit.name.toLowerCase())} in your round?</span></p><div class="row"><button class="primary" data-act="count" data-id="${esc(hit.id)}">Count it</button><button class="plain" data-act="extra" data-id="${esc(hit.id)}">No, it's extra</button></div></div>`:'';
+  const ask=hit?`<div class="card row between" style="margin-top:18px"><p style="flex:1 1 200px"><b>${esc(done.type)}, ${+done.minutes} min, from your Watch</b>${done.time?', '+esc(fmtTime(done.time)):''}<br><span class="soft">${hit.open?'Which session was it?':`Count it as ${esc(hit.name.toLowerCase())} in your round?`}</span></p>${hit.open?`<select id="whichDay" aria-label="Which session was it?"><option value="">Choose a session</option>${hit.open.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</select>`:''}<div class="row"><button class="primary" data-act="count" data-id="${esc(hit.id)}">Count it</button><button class="plain" data-act="extra" data-id="${esc(hit.id)}">No, it's extra</button></div></div>`:'';
   $('routine').innerHTML=ask+`<div class="card" style="margin-top:18px"><h2 style="margin:0">${esc(big)}</h2><p class="soft" style="margin:4px 0 12px">${esc(small)}</p>
     <ul class="list" style="background:none;border:0;padding:0;margin-bottom:12px">${(s.workout.items||s.workout.exercises).map(e=>`<li><span class="open" style="padding:9px 0"><b>${esc(e.name)}</b><small>${esc(e.dose||targetLine(e))}</small></span></li>`).join('')}</ul>
     <div class="row">${start}<button class="plain" data-new="routine">Change routine</button></div>
@@ -583,9 +592,9 @@ SHEETS.lift={get title(){return lift.workout.name},
     lift.workout.exercises?.forEach((e,i)=>{for(let n=0;n<e.sets;n++){const reps=v[`ok-${i}-${n}`]?Math.round(parseFloat(v[`reps-${i}-${n}`])||0):0;if(reps>0)sets.push({ex:e.ex,reps,lb:Math.max(0,parseFloat(v[`lb-${i}-${n}`])||0)})}});
     if(lift.workout.exercises&&!sets.length){const e=new Error('Tick at least one set you did, with its reps.');e.say=true;throw e}
     const clock=Math.round((Date.now()-lift.began)/6e4),b=new Date(lift.began);
-    const time=pad(b.getHours())+':'+pad(b.getMinutes()),mine=Math.round(parseFloat(v.minutes)||0),seen=watchFor(lift.workout.kind,time);
+    const time=pad(b.getHours())+':'+pad(b.getMinutes()),mine=Math.round(parseFloat(v.minutes)||0),took=mine||(clock>=5&&clock<=180?clock:lift.workout.minutes),seen=watchFor(lift.workout.kind,time,took);
     // If the Watch already sent this session, add the plan to that entry, so it counts once.
-    await put('workouts',seen?.id||null,{...(seen?strip(seen):{date:today(),time,source:'me',created:Date.now()}),type:TYPE[lift.workout.kind],minutes:mine||+seen?.minutes||(clock>=5&&clock<=180?clock:lift.workout.minutes),distance:(v.distance||'').trim()||seen?.distance||'',effort:v.effort,note:v.note,...(seen?{watch:true}:{}),
+    await put('workouts',seen?.id||null,{...(seen?strip(seen):{date:today(),time,source:'me',created:Date.now()}),type:TYPE[lift.workout.kind],minutes:mine||+seen?.minutes||took,distance:(v.distance||'').trim()||seen?.distance||'',effort:v.effort,note:v.note,...(seen?{watch:true}:{}),
       plan:{split:lift.split,day:lift.workout.dayId,phase:lift.phase},sets});
     localStorage.removeItem('lifehub-lift');drawRoutine();
     const best=[...new Set(sets.map(s=>s.ex))].map(ex=>{const h=liftHistory(ROUTINE,ex,data.workouts),r=h.sessions.at(-1);return r?.record&&`${h.name}, ${r.record==='max'?`estimated max ${r.max} lb`:`${r.lb?r.lb+' lb':'bodyweight'} for ${r.reps}`}`}).filter(Boolean);
@@ -802,8 +811,8 @@ const drawWatch=(r,fresh)=>{
   const el=$('watchOut');if(!el)return;
   if(!r){el.innerHTML='<p class="soft">Couldn\'t check this. Close Settings and open it again.</p>';return}
   el.innerHTML=(fresh?`<p style="margin-bottom:12px"><b>Copy what you need now.</b> These are shown only this once. Keep them to yourself, because they let a phone add things here.</p>
-      <p style="margin-bottom:4px"><b>For Reminders and Notes</b></p>${copyRow('Reminders and Notes address',HUB_URL+'/functions/v1/phone?key='+fresh.key)}
-      <p style="margin:16px 0 4px"><b>For Apple Watch</b></p>${copyRow('Address',fresh.url)}${copyRow('Header name',fresh.header)}${copyRow('Key',fresh.key)}`
+      <p style="margin-bottom:4px"><b>For your shortcut</b></p>${copyRow('Reminders and Notes address',HUB_URL+'/functions/v1/phone?key='+fresh.key)}
+      <details class="help" style="margin-top:4px"><summary>For Health Auto Export</summary>${copyRow('Address',fresh.url)}${copyRow('Header name',fresh.header)}${copyRow('Key',fresh.key)}</details>`
       :r.on?`<p>Reminders and Notes: ${cameIn(r.phone_at)}</p><p style="margin-bottom:10px">Apple Watch: ${cameIn(r.last_at)}</p>`:'<p style="margin-bottom:10px">Tap Connect on your iPhone, then follow the steps below for what you want to bring in.</p>')
     +`<div class="row"><button type="button" class="${r.on?'plain':'primary'}" data-act="watchKey" ${r.on?'data-on="1"':''}>${r.on?'Make a new key':'Connect'}</button>${r.on?'<button type="button" class="plain" data-act="watchOff">Turn off</button>':''}</div>`
     +(r.on?'<p class="soft" style="margin-top:10px">A new key stops the old one, so paste the new one in both places.</p>':'');
@@ -817,10 +826,10 @@ const PHONE_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Re
   <li><b>Run it every day</b><p class="soft">In the shortcut's Automation settings, choose Time of Day and let it run without asking.</p></li>
   <li><b>Add notes, if you like</b><p class="soft">In Notes, make a folder named Life Hub for the ones to send. Duplicate the shortcut, use Find Notes with Folder set to Life Hub, and paste this instead:</p>${copyRow('Text for notes','Note: \nMade: \nText: ')}<p class="soft">After the labels, choose Name, then Creation Date, then Body.</p></li></ol>
   <p class="soft" style="margin-top:14px">It goes one way, from your phone to here. Reminders keep alerting from your phone, so Life Hub stays quiet about them.</p></details>`;
-const WATCH_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Apple Watch and health data</summary><ol class="steps">
+const WATCH_STEPS=`<details class="help" style="margin-top:8px"><summary>Other ways: Apple Watch through a paid app</summary><ol class="steps">
   <li><b>Get the app that sends it</b>${out('https://apps.apple.com/us/app/health-auto-export-to-csv/id1115567069','Get Health Auto Export')}<p class="soft">Allow it to read Health. Automatic sending needs its paid Premium plan.</p></li>
   <li><b>Start an automation in it</b><p class="soft">Go to Export, Automated, New Automation. Name it Workouts and choose REST API and JSON.</p></li>
-  <li><b>Paste from here</b><p class="soft">Tap Connect above. Paste the Apple Watch address as the URL. Under HTTP Headers, add the header name and the key.</p></li>
+  <li><b>Paste from here</b><p class="soft">Tap Connect above. Open "For Health Auto Export" there and paste the address as the URL. Under HTTP Headers, add the header name and the key.</p></li>
   <li><b>Choose workouts</b><p class="soft">Data Type: Workouts, Version 2. Route data and workout metrics: off. Date Range: Previous 7 Days. Sync Frequency: 1 hour. Turn on Enabled, save, and tap Run Now.</p></li>
   <li><b>Make a second one for health numbers</b><p class="soft">Same steps, named Health, with Data Type: Health Metrics. Pick steps, active energy, exercise time, resting heart rate, heart rate variability, sleep, weight and VO2 max. Turn on Summarize Data, by day if it asks.</p></li></ol>
   <p class="soft" style="margin-top:14px">It sends while your iPhone is unlocked, so new workouts can take a while to appear.</p></details>`;
@@ -854,7 +863,12 @@ const ACTS={
   },
   mailKind:b=>{mailKind=b.dataset.k;drawMailAdd()},
   noMail:()=>{localStorage.setItem('lifehub-nomail','1');drawMailCard()},
-  count:b=>countIn(waiting().filter(h=>h.id===b.dataset.id)),
+  count:b=>{
+    const hit=waiting().find(h=>h.id===b.dataset.id);if(!hit)return;
+    if(!hit.open)return countIn([hit]);
+    const day=hit.open.find(d=>d.id===$('whichDay').value);if(!day)throw new Error('Choose which session it was first.');
+    return countIn([{...hit,day:day.id,name:day.name}]);
+  },
   extra:async b=>{const x=find('workouts',b.dataset.id);await put('workouts',x.id,{...strip(x),extra:true})},
   metric:b=>{metricShown=b.dataset.k;drawHealth()},
   watchKey:async b=>{
