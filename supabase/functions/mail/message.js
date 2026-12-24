@@ -29,14 +29,20 @@ export const htmlText = (html) => String(html)
 export const tidy = (text, max = 3000) => String(text)
   .replace(/[\u0000\u200b-\u200f\u034f\u00ad\ufeff]/g, "").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{2,}/g, "\n").trim().slice(0, max);
 
+// Forwarding services note the address a message first came to in one of these. The To line often has a list's name instead.
+const VIA = ["x-forwarded-for", "x-original-to", "x-forwarded-to", "resent-from", "resent-to", "delivered-to"];
+/** The personal addresses a message passed through, other than the mailbox it was read from. */
+export const forwardedFrom = (headers, own) => [...new Set((headers ?? []).filter((h) => VIA.includes(h.key))
+  .flatMap((h) => String(h.value).toLowerCase().match(/[^\s<>,;"]+@[^\s<>,;"]+/g) ?? []))].filter((a) => a !== own);
+
 /** One row for the database from a parsed message. */
-export const toRow = (uid, mail, received) => {
+export const toRow = (uid, mail, received, own = "") => {
   const who = (a) => a ? [a.name, a.address && `<${a.address}>`].filter(Boolean).join(" ") : "";
   const has = (k) => (mail.headers ?? []).some((h) => h.key === k);
   const plain = tidy(mail.text ?? ""), date = new Date(received ?? mail.date ?? NaN);
   return {
     uid, message_id: mail.messageId ?? null, sent_at: isNaN(+date) ? null : date.toISOString(),
-    sender: tidy(who(mail.from), 300), recipient: tidy((mail.to ?? []).map(who).join(", "), 300), subject: tidy(mail.subject ?? "", 300),
+    sender: tidy(who(mail.from), 300), recipient: tidy([...forwardedFrom(mail.headers, own).map((a) => "via " + a), ...(mail.to ?? []).map(who)].join(", "), 300), subject: tidy(mail.subject ?? "", 300),
     bulk: has("list-unsubscribe") || has("list-id"),
     body: plain.length > 40 ? plain : tidy(htmlText(mail.html ?? "")) || plain,
   };

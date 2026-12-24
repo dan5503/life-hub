@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import PostalMime from 'postal-mime';
-import { cleanPassword, htmlText, serviceFor, tidy, toRow } from '../supabase/functions/mail/message.js';
+import { cleanPassword, forwardedFrom, htmlText, serviceFor, tidy, toRow } from '../supabase/functions/mail/message.js';
 
 test('only personal addresses are accepted', () => {
   assert.equal(serviceFor(' Me@Gmail.com '), 'gmail');
@@ -22,4 +22,9 @@ test('a message becomes one row, even when cut short', async () => {
   const row = toRow(7, await PostalMime.parse(raw), new Date('2026-12-23T12:00:00Z'));
   assert.deepEqual([row.uid, row.sender, row.subject, row.bulk, row.sent_at], [7, 'Dr. Lee <lee@example.com>', 'Visit ✓', true, '2026-12-23T12:00:00.000Z']);
   assert.match(row.body, /See you Monday at 3 PM\nBring your car/);
+});
+test('forwarded mail names the account it first came to', () => {
+  const h = [{ key: 'delivered-to', value: 'hub@gmail.com' }, { key: 'x-forwarded-to', value: 'hub@gmail.com' }, { key: 'x-forwarded-for', value: 'old@gmail.com hub@gmail.com' }, { key: 'subject', value: 'x@y.com' }];
+  assert.deepEqual(forwardedFrom(h, 'hub@gmail.com'), ['old@gmail.com']);
+  assert.deepEqual(forwardedFrom(undefined, 'hub@gmail.com'), []);
 });
