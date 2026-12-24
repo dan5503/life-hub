@@ -30,7 +30,7 @@ export const print = s => {
 //   Due: Dec 28, 2026 at 5 PM   Made: Dec 1, 2026 at 9:00 AM
 //   Made: Dec 1, 2026 at 9 AM   Text: Gate code ...
 // A new one starts only where its first two labels follow each other, so the same words inside a note don't split it.
-const START = /^[ \t]*(?:Reminder:.*\r?\n(?:(?![ \t]*(?:Reminder|Note|Due|Made):).*\r?\n)*?[ \t]*Due:|Note:.*\r?\n[ \t]*Made:)/gim;
+const START = /^[ \t]*(?:Reminder:.*\r?\n(?:(?![ \t]*(?:Reminder|Note|Due|Made):).*\r?\n)*?[ \t]*Due:|Note:.*\r?\n[ \t]*Made:|Event:.*\r?\n[ \t]*Starts:)/gim;
 const pieces = text => { text = String(text ?? ''); const at = [...text.matchAll(START)].map(m => m.index); return at.map((x, i) => text.slice(x, at[i + 1])); };
 
 /** The phone gives no lasting id, so when a thing was made, plus a reminder's name, stands in. */
@@ -83,4 +83,25 @@ export const planNotes = (rows, seen, now = Date.now()) => {
     marks.push({ id, mark, gone: false });
   }
   return { add, patch, marks };
+};
+
+/** Calendars found on the phone. Work and unknown ones start off: only names that are plainly personal start on, and the owner's own choice wins. */
+export const pickCalendars = (text, choice = {}) => [...new Set(String(text ?? '').split(/\r?\n/).map(x => x.trim().slice(0, 100)).filter(Boolean))].sort().slice(0, 60)
+  .map(name => ({ name, on: typeof choice[name] === 'boolean' ? choice[name] : /^(home|personal|family|birthdays|(us |united states )?holidays( in (the )?united states)?)$/i.test(name) }));
+/** What the shortcut checks each event's calendar against. */
+export const allowed = calendars => calendars.filter(c => c.on).map(c => `|${c.name}|`).join('\n');
+
+const DAY = 864e5, dayMs = d => Date.parse(d + 'T00:00:00Z');
+/** Events as the app shows them, one entry per day: {title, date, time, place, from}. */
+export const readEvents = (text, today, calendars) => {
+  const on = new Set(calendars.filter(c => c.on).map(c => c.name)), first = dayMs(today), last = first + 60 * DAY;
+  return pieces(text).map(p => p.match(/^\s*Event:(.*)\r?\n[ \t]*Starts:(.*)\r?\n[ \t]*Ends:(.*)\r?\n[ \t]*All day:(.*)\r?\n[ \t]*Calendar:(.*)(?:\r?\n[ \t]*Where:([\s\S]*))?/i)).filter(Boolean).flatMap(m => {
+    const [title, starts, ends, all, from, where] = m.slice(1).map(x => (x ?? '').trim()), a = readWhen(starts), b = readWhen(ends);
+    if (!a.date || !on.has(from)) return [];
+    const base = { title: (title || 'Busy').slice(0, 200), place: where.replace(/\s*\n\s*/g, ', ').slice(0, 200), from };
+    if (!/^(yes|true|1)$/i.test(all)) return dayMs(a.date) >= first ? [{ ...base, date: a.date, time: a.time || '00:00' }] : [];
+    const start = dayMs(a.date), end = b.date ? dayMs(b.date) + (b.time || b.date === a.date ? DAY : 0) : start + DAY, out = []; // an end at midnight means the day before was the last
+    for (let d = Math.max(start, first); d < Math.min(Math.max(end, start + DAY), last); d += DAY) out.push({ ...base, date: new Date(d).toISOString().slice(0, 10), time: '' });
+    return out;
+  }).sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time)).slice(0, 500);
 };

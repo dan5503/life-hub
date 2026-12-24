@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planNotes, planReminders, readNotes, readReminders, readWhen } from '../supabase/functions/phone/read.js';
+import { allowed, pickCalendars, readEvents, planNotes, planReminders, readNotes, readReminders, readWhen } from '../supabase/functions/phone/read.js';
 
 const send = rows => rows.map(([title, due, made]) => `Reminder: ${title}\nDue: ${due}\nMade: ${made}`).join('\n');
 const milk = ['Buy milk', 'Dec 28, 2026 at 5:30\u202fPM', 'Dec 1, 2026 at 9:00 AM'];
@@ -57,4 +57,17 @@ test('notes arrive once, update when changed, and are never removed', () => {
   assert.equal(planNotes(readNotes(note('Old')), seen).marks.length, 0);
   assert.equal(planNotes(readNotes(note('New card')), seen).patch[0].data.body, 'New card');
   assert.equal(planNotes([], seen).patch.length, 0);
+});
+
+test('only plainly personal calendars start on, and the owner decides', () => {
+  const c = pickCalendars('Home\nTickets\nHome\nCalendar\nme@example.com\nFamily', { Family: false, 'me@example.com': true });
+  assert.deepEqual(c.filter(x => x.on).map(x => x.name), ['Home', 'me@example.com']);
+  assert.equal(allowed(c), '|Home|\n|me@example.com|');
+});
+test('events keep their time, all-day ones cover each day, and other calendars are dropped', () => {
+  const ev = (t, a, b, all, c, w = '') => `Event: ${t}\nStarts: ${a}\nEnds: ${b}\nAll day: ${all}\nCalendar: ${c}\nWhere: ${w}`;
+  const out = readEvents([ev('Dentist', '2026-12-28T17:30:00-05:00', '2026-12-28T18:00:00-05:00', 'No', 'Home', '1 Main St\nTown'), ev('Trip', 'Dec 22, 2026 at 12:00 AM', 'Dec 25, 2026 at 11:59 PM', 'Yes', 'Home'),
+    ev('One day', '2026-12-30T00:00:00-05:00', '2026-12-30T00:00:00-05:00', 'Yes', 'Home'), ev('Work', '2026-12-28T17:30:00-05:00', '2026-12-28T18:00:00-05:00', 'No', 'Tickets'), ev('Earlier', '2026-12-23T09:00:00-05:00', '', 'No', 'Home')].join('\n'),
+    '2026-12-24', [{ name: 'Home', on: true }, { name: 'Tickets', on: false }]);
+  assert.deepEqual(out.map(e => [e.title, e.date, e.time, e.place]), [['Trip', '2026-12-24', '', ''], ['Trip', '2026-12-25', '', ''], ['Dentist', '2026-12-28', '17:30', '1 Main St, Town'], ['One day', '2026-12-30', '', '']]);
 });

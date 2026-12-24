@@ -1,12 +1,17 @@
-# Writes "Send to Life Hub", the iPhone shortcut that sends open reminders, notes in the "Life Hub" folder, and recent
-# health samples to the owner's own hub. It holds no key: the phone asks for it when the shortcut is added. Every run shows what was sent.
+# Writes "Send to Life Hub", the iPhone shortcut that sends open reminders, notes in the "Life Hub" folder, events
+# from chosen calendars and recent health samples to the owner's own hub. It holds no key: the phone asks for it when the shortcut is added. Every run shows what was sent.
 # Needs: pip install shortcutkit==3.2.0    Use: python3 make.py out.shortcut
 # Then, on a Mac signed in to iCloud: shortcuts sign --mode anyone --input out.shortcut --output "Send to Life Hub.shortcut"
 import plistlib, sys
-from shortcutkit import Shortcut, property_, ref, repeat_item, text, variable
+from shortcutkit import Shortcut, current_date, property_, ref, repeat_item, text, variable, where
 
 SERVER = 'https://nsztlfsgtiasgaayxrrq.supabase.co/functions/v1/'
 item = lambda name: property_(repeat_item(), name)
+def iso(a):
+    v = dict(a['Value'])
+    v['Aggrandizements'] = [*v.get('Aggrandizements', []), {'Type': 'WFDateFormatVariableAggrandizement', 'WFDateFormatStyle': 'ISO 8601', 'WFISO8601IncludeTime': True}]
+    return {**a, 'Value': v}
+
 s = Shortcut('Send to Life Hub', color='Yellow')
 key = s.action('is.workflow.actions.gettext', WFTextActionText='')
 
@@ -26,17 +31,31 @@ s.action('is.workflow.actions.appendvariable', WFVariableName='Chosen notes', WF
 s.end_if(only)
 s.end_repeat_each(loop)
 
-got = s.action('is.workflow.actions.downloadurl', WFURL=text(SERVER + 'phone?key=', ref(key, 'Text')), WFHTTPMethod='POST', WFHTTPBodyType='JSON',
+sent = s.action('is.workflow.actions.downloadurl', WFURL=text(SERVER + 'phone?key=', ref(key, 'Text')), WFHTTPMethod='POST', WFHTTPBodyType='JSON',
     WFJSONValues={'text': text(ref(reminders), '\n', variable('Chosen notes'))})
-s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(got)))
+
+# Calendars: send only their names, get back the ones to include, then send events from those. The others never leave the phone.
+morning = s.action('is.workflow.actions.adjustdate', WFDate=text(current_date()), WFAdjustOperation='Get Start of Day')
+until = s.action('is.workflow.actions.adjustdate', WFDate=text(ref(morning, 'Adjusted Date')), WFAdjustOperation='Add',
+    WFDuration={'WFSerializationType': 'WFQuantityFieldValue', 'Value': {'Magnitude': '60', 'Unit': 'days'}})
+events = s.action('is.workflow.actions.filter.calendarevents', WFContentItemFilter=where(('Start Date', 'is_between', ref(morning, 'Adjusted Date'), ref(until, 'Adjusted Date'))))
+wanted = s.action('is.workflow.actions.downloadurl', WFURL=text(SERVER + 'phone?key=', ref(key, 'Text')), WFHTTPMethod='POST', WFHTTPBodyType='JSON',
+    WFJSONValues={'calendars': text(property_(ref(events, 'Calendar Events'), 'Calendar'))})
+wanted = s.action('is.workflow.actions.gettext', WFTextActionText=text(ref(wanted)))
+loop = s.repeat_each(ref(events, 'Calendar Events'))
+name = s.action('is.workflow.actions.gettext', WFTextActionText=text('|', item('Calendar'), '|'))
+only = s.if_(ref(wanted, 'Text'), 'contains', text(ref(name, 'Text')))
+one = s.action('is.workflow.actions.gettext', WFTextActionText=text('Event: ', item('Title'), '\nStarts: ', iso(item('Start Date')), '\nEnds: ', iso(item('End Date')),
+    '\nAll day: ', item('Is All Day'), '\nCalendar: ', item('Calendar'), '\nWhere: ', item('Location')))
+s.action('is.workflow.actions.appendvariable', WFVariableName='Chosen events', WFInput=ref(one, 'Text'))
+s.end_if(only)
+s.end_repeat_each(loop)
+shown = s.action('is.workflow.actions.downloadurl', WFURL=text(SERVER + 'phone?key=', ref(key, 'Text')), WFHTTPMethod='POST', WFHTTPBodyType='JSON',
+    WFJSONValues={'events': text(variable('Chosen events'))})
+s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(sent), '\n', ref(shown)))
 
 # Health goes last and on its own, so a problem there can't hold up reminders. The format is the health function's: one
 # line per sample in each field, so a whole list goes in at once.
-def iso(a):
-    v = dict(a['Value'])
-    v['Aggrandizements'] = [*v.get('Aggrandizements', []), {'Type': 'WFDateFormatVariableAggrandizement', 'WFDateFormatStyle': 'ISO 8601', 'WFISO8601IncludeTime': True}]
-    return {**a, 'Value': v}
-
 def samples(kind, days, by_day=False, end=False, source=False):
     rows = [{'Property': 'Type', 'Operator': 4, 'Removable': False, 'Values': {'Enumeration': {'WFSerializationType': 'WFStringSubstitutableState', 'Value': kind}}},
             {'Property': 'Start Date', 'Operator': 1001, 'Removable': True, 'Values': {'Number': days, 'Unit': 16}}]
