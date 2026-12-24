@@ -74,7 +74,8 @@ nav #plus{width:48px;height:48px;min-height:48px;padding:0;margin:auto;border-ra
 #mood button{padding:0 2px;font-size:15px;border:0;border-radius:0;min-height:48px;text-align:center;background:var(--card)}
 #mood button+button{border-left:1px solid var(--line)}
 #mood [aria-pressed=true]{background:var(--main)}
-.pace{display:grid;gap:10px;margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+#line{margin-top:10px}
+.pace{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
 .pace div{display:grid;grid-template-columns:72px minmax(0,1fr) 40px;align-items:center;gap:6px}
 .pace .tick{margin:0;width:40px}
 .note{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}
