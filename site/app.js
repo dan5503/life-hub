@@ -813,9 +813,11 @@ const drawMailAdd=()=>{
 };
 const copyRow=(label,text)=>`<div class="row between mailrow"><span><small class="soft">${label}</small><br><code>${esc(text)}</code></span><button type="button" class="plain" data-act="copyFeed" data-url="${esc(text)}" aria-label="Copy ${label.toLowerCase()}">Copy</button></div>`;
 const cameIn=at=>at?'last came in '+esc(new Date(at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):'nothing yet';
-const SHORTCUT=''; // address of the signed shortcut file. While this is empty, Settings shows the build-it-yourself steps.
+const SHORTCUT=new URL('Send%20to%20Life%20Hub.shortcut',location.href).href; // the signed file. Its name becomes the shortcut's name.
+// The Home Screen app opens links in a small viewer that may not download files, so there the link asks for Safari itself.
+const inSafari=url=>navigator.standalone===true?'x-safari-'+url:url;
 const drawWatch=(r,fresh)=>{
-  if(SHORTCUT)drawShortcut(r,fresh);
+  drawShortcut(r,fresh);
   const el=$('watchOut');if(!el)return;
   if(!r){($('quickOut')||el).innerHTML='<p class="soft">Couldn\'t check this. Close Settings and open it again.</p>';return}
   el.innerHTML=(fresh?`<p style="margin-bottom:12px"><b>Copy what you need now.</b> These are shown only this once. Keep them to yourself, because they let a phone add things here.</p>
@@ -829,7 +831,7 @@ const drawWatch=(r,fresh)=>{
 const drawShortcut=(r,fresh)=>{
   const el=$('quickOut');if(!el||!r)return;
   el.innerHTML=(r.on&&!fresh?`<p>Reminders and Notes: ${cameIn(r.phone_at)}</p><p>Apple Watch: ${cameIn(r.last_at)}</p>`:'')+`<ol class="steps">
-    <li><b>Add the shortcut</b>${fresh?`<p>${fresh.copied?'Your key is copied.':'Copy your key first.'} Open the shortcut, tap Add, and paste the key when it asks.</p><a class="primary linkish" style="color:var(--onmain)" href="${SHORTCUT}" target="_blank" rel="noopener">Open the shortcut</a>${copyRow('Your key, shown only this once',fresh.key)}`
+    <li><b>Add the shortcut</b>${fresh?`<p>${fresh.copied?'Your key is copied.':'Copy your key first.'} Open the shortcut, tap Add, and paste the key when it asks.</p><a class="primary linkish" style="color:var(--onmain)" href="${inSafari(SHORTCUT)}" target="_blank" rel="noopener">Open the shortcut</a><p class="soft">If Safari downloads it, tap the arrow in Safari's toolbar, then Downloads, then Send to Life Hub.</p>${navigator.standalone===true?`<p class="soft">Nothing opened? <a href="${SHORTCUT}" target="_blank" rel="noopener">Try this link</a>, then tap the compass to open it in Safari.</p>`:''}${copyRow('Your key, shown only this once',fresh.key)}`
       :`<p class="soft">Do this on your iPhone. It copies a key, and the shortcut asks for it once.</p><button type="button" class="${r.on?'plain':'primary'}" data-act="shortcut" ${r.on?'data-on="1"':''}>${r.on?'Add it again':'Add the shortcut'}</button>`}</li>
     <li><b>Run it once</b><p class="soft">Allow what it asks.</p>${RUN}</li>
     <li><b>Have it run every day</b><p class="soft">In the shortcut's Automation settings, choose Time of Day and let it run without asking.</p></li></ol>`;
@@ -875,7 +877,7 @@ SHEETS.settings={title:'Settings',html:()=>{
     ${cals.map((c,i)=>`<div class="row between"><span>${esc(c.name)}</span><button type="button" class="plain" data-act="calDrop" data-i="${i}">Remove</button></div>`).join('')}
     ${field('calName','Name','','placeholder="Family" autocomplete="off"')}<div style="height:10px"></div>${field('calUrl','Calendar address','','inputmode="url" autocomplete="off" autocapitalize="off"')}<div class="row" style="margin-top:10px"><button type="button" class="plain" data-act="calAdd">Add this calendar</button></div>
     <p style="margin-top:20px"><b>See the hub in your calendar</b></p><p class="soft" style="margin:4px 0 10px">Names and times only. Keep the link to yourself.</p><div class="row"><button type="button" class="plain" data-act="feed">Get the calendar link</button></div><div id="feedOut" class="soft"></div>`)
-  +part('watchSet','Connect my iPhone','Calendars, Reminders, Notes and Apple Watch',SHORTCUT?`<div id="quickOut"><p class="soft">Loading…</p></div><div id="calPick" hidden></div><details class="help" style="margin-top:14px"><summary>If that doesn't work</summary><p class="soft" style="margin-bottom:12px">Set it up by hand instead.</p><div id="watchOut"></div>${PHONE_STEPS}${WATCH_STEPS}</details>`:`<div id="watchOut"><p class="soft">Loading…</p></div>${PHONE_STEPS}${WATCH_STEPS}`)
+  +part('watchSet','Connect my iPhone','Calendars, Reminders, Notes and Apple Watch',`<div id="quickOut"><p class="soft">Loading…</p></div><div id="calPick" hidden></div><details class="help" style="margin-top:14px"><summary>If that doesn't work</summary><p class="soft" style="margin-bottom:12px">Set it up by hand instead.</p><div id="watchOut"></div>${PHONE_STEPS}${WATCH_STEPS}</details>`)
   +part('moveSet','Bring things over','From the first hub',`<p class="soft" style="margin-bottom:10px">Choose the file you saved there. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden>`)
   +part('meSet','Account',esc(me?.email),`<p style="margin-bottom:10px"><b>Change password</b></p><input type="email" autocomplete="username" value="${esc(me?.email)}" hidden>${field('pwOld','Current password','','type="password" autocomplete="current-password"')}<div style="height:10px"></div>${field('pwNew','New password, at least 10 characters','','type="password" autocomplete="new-password"')}${SHOW}<div class="row" style="margin-top:4px"><button type="button" class="primary" data-act="pwSave">Change password</button></div>
     <p class="soft" style="margin:10px 0 20px">Your other devices may ask you to sign in again.</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div>`)}};
