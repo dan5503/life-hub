@@ -77,6 +77,13 @@ export const readDays = (body) => daily([...list(body?.data?.metrics), ...shortc
 
 /* ---------- the iPhone shortcut ----------
    Each group is a few strings with one line per sample: {start, value, end?, source?, unit?}. */
+/** Kinds the shortcut reads one at a time after the main ones, surest first. */
+export const EXTRAS = ["sleep", "resting_heart_rate", "hrv", "exercise", "weight"];
+/** One of those arrives as {kind, samples: {one: {...}}}; everything after this reads it under its own name. */
+export const named = (body) => EXTRAS.includes(body?.kind) ? { ...body, samples: { [body.kind]: body.samples?.one } } : body;
+/** True when a send from the shortcut holds no reading at all, so its owner isn't told that all is well. */
+export const blank = (body) => !!body?.samples && !Object.values(body.samples).some((g) => rows(g).length);
+
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const two = (n) => String(n).padStart(2, "0");
 
@@ -97,7 +104,8 @@ const rows = (g) => {
   const start = lines(g.start), value = lines(g.value), end = lines(g.end), source = lines(g.source);
   if (start.length !== value.length) return []; // the lines no longer pair up, so none can be trusted
   const paired = (a) => a.length === start.length ? a : [];
-  return start.map((at, i) => ({ at: readWhen(at), end: readWhen(paired(end)[i]), text: value[i], n: figure(value[i]), source: paired(source)[i] ?? "" })).filter((r) => r.at.date);
+  return start.map((at, i) => ({ at: readWhen(at), end: readWhen(paired(end)[i]), text: value[i], n: figure(value[i]), source: paired(source)[i] ?? "" })).filter((r) => r.at.date)
+    .sort((a, b) => stampOf(a.at).localeCompare(stampOf(b.at))); // the phone sends the newest first
 };
 // The phone and the Watch both count steps and distance. Adding them would double it, so the busier one is used.
 const busiest = (rs) => {

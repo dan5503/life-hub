@@ -1,6 +1,6 @@
 // Takes Apple Watch workouts and daily health numbers from the owner's phone. It only receives; it never hands health data out.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { findWorkouts, plan, readDays, readWorkouts } from "./read.js";
+import { blank, EXTRAS, findWorkouts, named, plan, readDays, readWorkouts } from "./read.js";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -29,6 +29,7 @@ const receive = async (req: Request, key: string) => {
   let body;
   try { body = JSON.parse(text); } catch { return reply({ error: "Set the export format to JSON." }, 400); }
   if (!body?.data && !body?.samples) return reply({ error: "Nothing to read. Set the export format to JSON." }, 400);
+  body = named(body);
 
   const workouts = [...readWorkouts(body), ...findWorkouts(body.samples)], { days, ignored } = readDays(body);
   const dates = [...new Set([...workouts, ...days].map((x) => x.date))];
@@ -36,7 +37,13 @@ const receive = async (req: Request, key: string) => {
   const p = plan(workouts, days, have);
   await rpc("health_save", { owner, ...p });
   if (ignored.length) console.log("not used:", ignored.join(", ")); // names only, never values
-  return reply({ ok: true, workouts: p.added.length, matched: p.joined.length, days: p.days.length, message: "Life Hub is up to date" });
+  if (EXTRAS.includes(body.kind)) await rpc("health_got", { owner, which: body.kind });
+  const next = body.more ? await rpc("health_next", { owner, kinds: EXTRAS }) : undefined;
+  // How many lines came in each group, never what they say, to tell a phone that sent nothing from one we can't read.
+  const count = (x: unknown) => x ? String(x).split("\n").length : 0;
+  if (body.samples) console.log("lines:", Object.entries(body.samples).map(([k, g]: [string, any]) => `${k} ${count(g?.start)}/${count(g?.value)}`).join(", ").slice(0, 400));
+  if (blank(body)) return reply({ ok: true, next, message: "No health numbers came through" });
+  return reply({ ok: true, next, workouts: p.added.length, matched: p.joined.length, days: p.days.length, message: "Life Hub is up to date" });
 };
 
 Deno.serve(async (req) => {

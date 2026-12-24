@@ -58,33 +58,47 @@ s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub
 
 # Health goes last and on its own, so a problem there can't hold up reminders. The format is the health function's: one
 # line per sample in each field, so a whole list goes in at once.
-def samples(kind, days, by_day=False, end=False, source=False):
-    rows = [{'Property': 'Type', 'Operator': 4, 'Removable': False, 'Values': {'Enumeration': {'WFSerializationType': 'WFStringSubstitutableState', 'Value': kind}}},
-            {'Property': 'Start Date', 'Operator': 1001, 'Removable': True, 'Values': {'Number': days, 'Unit': 16}}]
-    found = s.action('is.workflow.actions.filter.health.quantity', **({'WFHKSampleFilteringGroupBy': 'Day'} if by_day else {}), WFContentItemFilter={
-        'WFSerializationType': 'WFContentPredicateTableTemplate', 'Value': {'WFActionParameterFilterPrefix': 1, 'WFContentPredicateBoundedDate': False, 'WFActionParameterFilterTemplates': rows}})
-    of = lambda name: property_(ref(found, 'Health Samples'), name)
-    return {'start': text(iso(of('Start Date'))), 'value': text(of('Value')), **({'end': text(iso(of('End Date')))} if end else {}), **({'source': text(of('Source'))} if source else {})}
-
-def send(health):
+# The iPhone stops a shortcut at the first kind with nothing to read. So each search looks back years and keeps only the
+# newest few, and only kinds nearly every iPhone and Watch has are sent together. The server then says which others to
+# read, and each is sent as soon as it's read.
+def find(kind, days, limit, by_day=False):
+    rows = [{'Property': 'Type', 'Operator': 4, 'Removable': False, 'Bounded': True, 'Values': {'Enumeration': {'WFSerializationType': 'WFStringSubstitutableState', 'Value': kind}}},
+            {'Property': 'Start Date', 'Operator': 1001, 'Removable': True, 'Bounded': True, 'Values': {'Number': days, 'Unit': 16}}]
+    found = s.action('is.workflow.actions.filter.health.quantity', **({'WFHKSampleFilteringGroupBy': 'Day'} if by_day else {}),
+        WFContentItemSortProperty='Start Date', WFContentItemSortOrder='Latest First', WFContentItemLimitEnabled=True, WFContentItemLimitNumber=limit,
+        WFContentItemFilter={'WFSerializationType': 'WFContentPredicateTableTemplate', 'Value': {
+            'WFActionParameterFilterPrefix': 1, 'WFContentPredicateBoundedDate': False, 'WFActionParameterFilterTemplates': rows}})
+    return lambda name: property_(ref(found, 'Health Samples'), name)
+YEARS = 3650
+def send(body):
     return s.action('is.workflow.actions.downloadurl', WFURL=SERVER + 'health', WFHTTPMethod='POST', ShowHeaders=1, WFHTTPHeaders={'x-key': ref(key, 'Text')},
-        WFHTTPBodyType='JSON', WFJSONValues={'samples': health})
+        WFHTTPBodyType='JSON', WFJSONValues=body)
+def group(of, source=False):
+    return {'start': text(iso(of('Start Date'))), 'value': text(of('Value')), **({'source': text(of('Source'))} if source else {})}
 
-got = send({
-    'heart_rate': samples('Heart Rate', 2),
-    'distance': samples('Walking + Running Distance', 2, source=True),
-    'steps': samples('Steps', 7, by_day=True),
-    'active_energy': samples('Active Calories', 7, by_day=True),
-    'exercise': samples('Exercise Minutes', 7, by_day=True),
-    'sleep': samples('Sleep', 7, end=True),
-})
+got = send({'more': 'yes', 'samples': {
+    'steps': group(find('Steps', 60, 8, by_day=True)),
+    'active_energy': group(find('Active Calories', 60, 8, by_day=True)),
+    'heart_rate': group(find('Heart Rate', YEARS, 1500)),
+    'distance': group(find('Walking + Running Distance', YEARS, 600), source=True),
+}})
 said = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='message')
 s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(said)))
-# The iPhone stops at a type it wasn't allowed to read, so these come after everything else is sent. Weight is left out: an iPhone never offered access to it.
-send({
-    'resting_heart_rate': samples('Resting Heart Rate', 7),
-    'hrv': samples('Heart Rate Variability', 7),
-})
+
+more = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='next')
+loop = s.repeat_each(ref(more, 'Dictionary Value'))
+kind = s.action('is.workflow.actions.gettext', WFTextActionText=text(repeat_item()))
+for name, label, days, limit, by_day in [('exercise', 'Exercise Minutes', 365, 8, True), ('sleep', 'Sleep', YEARS, 200, False),
+        ('resting_heart_rate', 'Resting Heart Rate', YEARS, 14, False), ('hrv', 'Heart Rate Variability', YEARS, 60, False), ('weight', 'Weight', YEARS, 10, False)]:
+    this = s.if_(ref(kind, 'Text'), 'contains', name)
+    of = find(label, days, limit, by_day)
+    for part, content in [('Start', iso(of('Start Date'))), ('Value', of('Value')), ('End', iso(of('End Date')))]:
+        words = s.action('is.workflow.actions.gettext', WFTextActionText=text(content))
+        s.action('is.workflow.actions.setvariable', WFVariableName=part, WFInput=ref(words, 'Text'))
+    s.end_if(this)
+# One step sends them all, so the iPhone asks for permission to send once and not once per kind.
+send({'kind': text(ref(kind, 'Text')), 'samples': {'one': {'start': text(variable('Start')), 'value': text(variable('Value')), 'end': text(variable('End'))}}})
+s.end_repeat_each(loop)
 
 out = s.to_plist()
 out['WFWorkflowImportQuestions'] = [{'ActionIndex': 0, 'Category': 'Parameter', 'ParameterKey': 'WFTextActionText', 'DefaultValue': '',

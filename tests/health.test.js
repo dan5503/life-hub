@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findWorkouts, plan, readDays, readWorkouts } from '../supabase/functions/health/read.js';
+import { blank, EXTRAS, findWorkouts, named, plan, readDays, readWorkouts } from '../supabase/functions/health/read.js';
 // Made-up data in the shape Health Auto Export documents.
 const W = (over = {}) => ({ id: 'A1', name: 'Traditional Strength Training', start: '2027-01-04 23:30:00 -0500', end: '2027-01-05 00:20:00 -0500', duration: 3000,
   activeEnergyBurned: { qty: 310.4, units: 'kcal' }, avgHeartRate: { qty: 121.6, units: 'count/min' }, maxHeartRate: { qty: 158, units: 'count/min' }, ...over });
@@ -108,4 +108,25 @@ test('a Watch that checks every few seconds all day does not make the whole day 
 test('the oldest day of several is left out of totals, since it may be cut short', () => {
   const start = '2027-01-03T14:00:00-05:00\n2027-01-04T00:00:00-05:00', two = value => ({ start, value });
   assert.deepEqual(readDays({ samples: { steps: two('900\n8000'), hrv: two('40\n50') } }).days.sort((a, b) => a.date.localeCompare(b.date)), [{ date: '2027-01-03', hrv: 40 }, { date: '2027-01-04', steps: 8000, hrv: 50 }]);
+});
+test('samples may come newest first', () => {
+  const at = m => `2027-01-04T${String(9 + Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00-05:00`;
+  const beats = [0, 5, ...Array.from({ length: 90 }, (_, i) => 20 + Math.floor(i / 3)), 60, 70];
+  const send = ms => ({ heart_rate: { start: ms.map(at).join('\n'), value: ms.map(m => m >= 20 && m < 50 ? '140 count/min' : '70 count/min').join('\n') } });
+  const [w] = findWorkouts(send([...beats].reverse()), 1);
+  assert.deepEqual([w.time, w.minutes], ['09:20', 30]);
+  assert.deepEqual(w, findWorkouts(send(beats), 1)[0]);
+});
+test('a kind sent on its own is read under its own name, and only known kinds are', () => {
+  const one = { start: '2027-01-04T07:00:00-05:00', value: '52 count/min', end: '2027-01-04T07:00:00-05:00' };
+  assert.deepEqual(readDays(named({ kind: 'resting_heart_rate', samples: { one } })).days, [{ date: '2027-01-04', restingHr: 52 }]);
+  assert.deepEqual(readDays(named({ kind: 'weight', samples: { one: { ...one, value: '80 kg' } } })).days, [{ date: '2027-01-04', weightLb: 176.4 }]);
+  assert.deepEqual(readDays(named({ kind: 'steps; drop', samples: { one } })).days, []);
+  assert.ok(EXTRAS.every(k => !EXTRAS.some(o => o !== k && o.includes(k)))); // the shortcut matches them with "contains"
+});
+test('a send with no readings is not called up to date', () => {
+  const e = { start: '', value: '' };
+  assert.equal(blank({ samples: { steps: e, heart_rate: e } }), true);
+  assert.equal(blank({ samples: { steps: { start: '2027-01-04T00:00:00-05:00', value: '10' }, heart_rate: e } }), false);
+  assert.equal(blank({ data: {} }), false);
 });
