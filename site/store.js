@@ -15,6 +15,7 @@ const call=async(name,action,more={})=>{
 };
 export const callHub=(action,more)=>call('hub',action,more);
 export const callMail=(action,more)=>call('mail',action,more);
+export const callHealth=(action,more)=>call('health',action,more);
 
 const PAGE=1000;
 /** Everything saved, kept in memory and refreshed whenever the app comes back into view. */

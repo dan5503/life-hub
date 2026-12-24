@@ -41,20 +41,26 @@ const sync = async () => {
   let client: ImapFlow | undefined;
   try {
     client = await open(a.email, a.pass, a.provider);
-    const box = await client.mailboxOpen("INBOX", { readOnly: true });
-    const validity = String(box.uidValidity);
+    // The spam folder is read too, because forwarded mail often lands there. Its rows are marked "spam:".
+    const junk = (await client.list()).find((f: { specialUse?: string }) => f.specialUse === "\\Junk")?.path;
     const days = a.ok_at && !a.backlog ? Math.min(LOOK_BACK, Math.ceil((Date.now() - Date.parse(a.ok_at)) / 864e5) + 2) : LOOK_BACK;
-    const found = (await client.search({ since: new Date(Date.now() - days * 864e5) }, { uid: true })) || [];
-    const known = new Set<number>(await rpc("mail_known", { account: a.id, validity }));
-    const fresh = found.filter((u: number) => !known.has(u)).sort((x: number, y: number) => y - x); // newest first
-    const batch = fresh.slice(0, BATCH), rows = [];
-    if (batch.length) {
-      for await (const m of client.fetch(batch, { uid: true, internalDate: true, source: { start: 0, maxLength: HEAD_BYTES } }, { uid: true })) {
-        rows.push(toRow(m.uid, await PostalMime.parse(m.source ?? ""), m.internalDate));
+    let room = BATCH, left = 0, saved = 0;
+    for (const [folder, mark] of [["INBOX", ""], ...(junk ? [[junk, "spam:"]] : [])]) {
+      const box = await client.mailboxOpen(folder, { readOnly: true });
+      const validity = mark + box.uidValidity;
+      const found = (await client.search({ since: new Date(Date.now() - days * 864e5) }, { uid: true })) || [];
+      const known = new Set<number>(await rpc("mail_known", { account: a.id, validity }));
+      const fresh = found.filter((u: number) => !known.has(u)).sort((x: number, y: number) => y - x); // newest first
+      const batch = fresh.slice(0, room), rows = [];
+      if (batch.length) {
+        for await (const m of client.fetch(batch, { uid: true, internalDate: true, source: { start: 0, maxLength: HEAD_BYTES } }, { uid: true })) {
+          rows.push(toRow(m.uid, await PostalMime.parse(m.source ?? ""), m.internalDate, a.email));
+        }
       }
+      room -= batch.length; left += fresh.length - batch.length; saved += rows.length;
+      await rpc("mail_save", { account: a.id, validity, rows, left_over: left });
     }
-    await rpc("mail_save", { account: a.id, validity, rows, left_over: fresh.length - batch.length });
-    return { saved: rows.length, left: fresh.length - batch.length };
+    return { saved, left };
   } catch (e) {
     const why = reason(e);
     console.warn("mail sync failed:", a.provider, why, (e as { code?: string }).code ?? (e as Error).name);
