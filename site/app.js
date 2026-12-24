@@ -1,5 +1,5 @@
 import {suggestToday,buildWorkout,getSplit,roundOf,liftHistory} from './routine.js';
-import {openDb,sb,callHub,callMail,callHealth,HUB_URL} from './store.js';
+import {openDb,sb,callHub,callMail,callHealth,callPhone,HUB_URL} from './store.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -272,7 +272,7 @@ const SHEETS={
     +area('note','Details',x.note)+link(x.link)
     +pick('alert','Alert',x.alert,ALERTS)+'<p class="soft">Usual means at the time for tasks, 30 minutes before for events, and 9 AM when there is no time.</p>',
     clean:(v,x)=>({kind:v.kind,title:v.title.trim(),date:v.date||(v.time?today():''),time:v.time,repeat:v.repeat,alert:v.alert,session:!!v.session,note:v.note,...(x.doneDay?{doneDay:x.doneDay}:{}),done:!!x.done,...(x.doneOn?{doneOn:x.doneOn}:{})})},
-  notes:{name:'note',need:'body',html:x=>field('title','Title',x.title,'autocomplete="off"')+area('body','Note',x.body)+pick('pin','Keep at the top',x.pin?'1':'',[['','No'],['1','Yes']])+link(x.link),
+  notes:{name:'note',need:'body',html:x=>(x.source==='iphone'?'<p class="soft">From iPhone. Edit this one in Notes on your iPhone, because the next change there replaces it here.</p>':'')+field('title','Title',x.title,'autocomplete="off"')+area('body','Note',x.body)+pick('pin','Keep at the top',x.pin?'1':'',[['','No'],['1','Yes']])+link(x.link),
     clean:v=>({title:v.title.trim(),body:v.body,pin:!!v.pin})},
   workouts:{name:'workout',need:'type',html:x=>field('type','What did you do?',x.type,'autocomplete="off"')+`<div class="chips">${KINDS.map(k=>`<button type="button" data-fill="${k}">${k}</button>`).join('')}</div>`
     +`<div class="two">${field('date','Day (blank is today)',x.date,'type="date"')}${field('time','Started',x.time,'type="time"')}${field('minutes','Minutes',x.minutes,'inputmode="numeric" autocomplete="off"')}${field('distance','Distance',x.distance,'placeholder="3 mi" autocomplete="off"')}</div>`
@@ -753,7 +753,7 @@ const sure=(b,ask)=>{
 };
 const openSettings=part=>{
   mailKind='';openSheet('settings');$('sheet').scrollTop=0;if(part)$(part).open=true;$('save').hidden=true;$('cancel').textContent='Close';
-  callHealth('status').then(drawWatch,()=>drawWatch(null));
+  Promise.all([callHealth('status'),callPhone('status')]).then(([h,p])=>drawWatch({...h,phone_at:p.last_at}),()=>drawWatch(null));
   callMail('list').then(r=>drawMail(r.accounts),()=>drawMail(null));
 };
 const mailState=a=>a.error==='password'?'<span class="warn">Needs a new app password. Make one below and connect it again.</span>'
@@ -797,17 +797,30 @@ const drawMailAdd=()=>{
       <ul class="steps ways"><li><b>iCloud</b>${HOW.icloud}</li><li><b>Outlook</b>${HOW.outlook}</li><li><b>Old Gmail, on a computer</b>${HOW.gmail}</li></ul></details>`;
 };
 const copyRow=(label,text)=>`<div class="row between mailrow"><span><small class="soft">${label}</small><br><code>${esc(text)}</code></span><button type="button" class="plain" data-act="copyFeed" data-url="${esc(text)}" aria-label="Copy ${label.toLowerCase()}">Copy</button></div>`;
+const cameIn=at=>at?'last came in '+esc(new Date(at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):'nothing yet';
 const drawWatch=(r,fresh)=>{
   const el=$('watchOut');if(!el)return;
   if(!r){el.innerHTML='<p class="soft">Couldn\'t check this. Close Settings and open it again.</p>';return}
-  el.innerHTML=(fresh?`<p style="margin-bottom:10px"><b>Copy these to your iPhone now.</b> The key is shown only this once.</p>${copyRow('Address',fresh.url)}${copyRow('Header name',fresh.header)}${copyRow('Key',fresh.key)}`
-      :r.on?`<p style="margin-bottom:10px">On. ${r.last_at?'Last data came in '+esc(new Date(r.last_at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'.':'Nothing has come in yet.'}</p>`:'')
-    +`<div class="row"><button type="button" class="${r.on?'plain':'primary'}" data-act="watchKey" ${r.on?'data-on="1"':''}>${r.on?'Make a new key':'Connect'}</button>${r.on?'<button type="button" class="plain" data-act="watchOff">Turn off</button>':''}</div>`;
+  el.innerHTML=(fresh?`<p style="margin-bottom:12px"><b>Copy what you need now.</b> These are shown only this once. Keep them to yourself, because they let a phone add things here.</p>
+      <p style="margin-bottom:4px"><b>For Reminders and Notes</b></p>${copyRow('Reminders and Notes address',HUB_URL+'/functions/v1/phone?key='+fresh.key)}
+      <p style="margin:16px 0 4px"><b>For Apple Watch</b></p>${copyRow('Address',fresh.url)}${copyRow('Header name',fresh.header)}${copyRow('Key',fresh.key)}`
+      :r.on?`<p>Reminders and Notes: ${cameIn(r.phone_at)}</p><p style="margin-bottom:10px">Apple Watch: ${cameIn(r.last_at)}</p>`:'<p style="margin-bottom:10px">Tap Connect on your iPhone, then follow the steps below for what you want to bring in.</p>')
+    +`<div class="row"><button type="button" class="${r.on?'plain':'primary'}" data-act="watchKey" ${r.on?'data-on="1"':''}>${r.on?'Make a new key':'Connect'}</button>${r.on?'<button type="button" class="plain" data-act="watchOff">Turn off</button>':''}</div>`
+    +(r.on?'<p class="soft" style="margin-top:10px">A new key stops the old one, so paste the new one in both places.</p>':'');
 };
+const PHONE_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Reminders and Notes</summary><p class="soft">You build a small shortcut once, on your iPhone. It only sends to Life Hub and changes nothing on your phone.</p><ol class="steps">
+  <li><b>Find your reminders</b><p class="soft">In the Shortcuts app, tap + and add Find Reminders. Tap Add Filter and set Is Completed to No.</p></li>
+  <li><b>Go through them</b><p class="soft">Add Repeat with Each, using Reminders.</p></li>
+  <li><b>Say what to send</b><p class="soft">Inside the repeat, add Text and paste this:</p>${copyRow('Text for reminders','Reminder: \nDue: \nMade: ')}<p class="soft">After each label, insert Repeat Item, tap it, and choose Title, then Due Date, then Creation Date.</p></li>
+  <li><b>Send it here</b><p class="soft">Below End Repeat, add Get Contents of URL and paste the Reminders and Notes address. Set Method to POST and Request Body to JSON. Add one Text field named text, with Repeat Results as its value.</p></li>
+  <li><b>Try it</b><p class="soft">Add Show Notification with Contents of URL. Name the shortcut Send to Life Hub, tap play, and allow what it asks. It should say "Life Hub is up to date".</p></li>
+  <li><b>Run it every day</b><p class="soft">In the shortcut's Automation settings, choose Time of Day and let it run without asking.</p></li>
+  <li><b>Add notes, if you like</b><p class="soft">In Notes, make a folder named Life Hub for the ones to send. Duplicate the shortcut, use Find Notes with Folder set to Life Hub, and paste this instead:</p>${copyRow('Text for notes','Note: \nMade: \nText: ')}<p class="soft">After the labels, choose Name, then Creation Date, then Body.</p></li></ol>
+  <p class="soft" style="margin-top:14px">It goes one way, from your phone to here. Reminders keep alerting from your phone, so Life Hub stays quiet about them.</p></details>`;
 const WATCH_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Apple Watch and health data</summary><ol class="steps">
   <li><b>Get the app that sends it</b>${out('https://apps.apple.com/us/app/health-auto-export-to-csv/id1115567069','Get Health Auto Export')}<p class="soft">Allow it to read Health. Automatic sending needs its paid Premium plan.</p></li>
   <li><b>Start an automation in it</b><p class="soft">Go to Export, Automated, New Automation. Name it Workouts and choose REST API and JSON.</p></li>
-  <li><b>Paste from here</b><p class="soft">Tap Connect above. Paste the address as the URL. Under HTTP Headers, add the header name and the key.</p></li>
+  <li><b>Paste from here</b><p class="soft">Tap Connect above. Paste the Apple Watch address as the URL. Under HTTP Headers, add the header name and the key.</p></li>
   <li><b>Choose workouts</b><p class="soft">Data Type: Workouts, Version 2. Route data and workout metrics: off. Date Range: Previous 7 Days. Sync Frequency: 1 hour. Turn on Enabled, save, and tap Run Now.</p></li>
   <li><b>Make a second one for health numbers</b><p class="soft">Same steps, named Health, with Data Type: Health Metrics. Pick steps, active energy, exercise time, resting heart rate, heart rate variability, sleep, weight and VO2 max. Turn on Summarize Data, by day if it asks.</p></li></ol>
   <p class="soft" style="margin-top:14px">It sends while your iPhone is unlocked, so new workouts can take a while to appear.</p></details>`;
@@ -823,7 +836,7 @@ SHEETS.settings={title:'Settings',html:()=>{
     ${cals.map((c,i)=>`<div class="row between"><span>${esc(c.name)}</span><button type="button" class="plain" data-act="calDrop" data-i="${i}">Remove</button></div>`).join('')}
     ${field('calName','Name','','placeholder="Family" autocomplete="off"')}<div style="height:10px"></div>${field('calUrl','Calendar address','','inputmode="url" autocomplete="off" autocapitalize="off"')}<div class="row" style="margin-top:10px"><button type="button" class="plain" data-act="calAdd">Add this calendar</button></div>
     <p style="margin-top:20px"><b>See the hub in your calendar</b></p><p class="soft" style="margin:4px 0 10px">Names and times only. Keep the link to yourself.</p><div class="row"><button type="button" class="plain" data-act="feed">Get the calendar link</button></div><div id="feedOut" class="soft"></div>`)
-  +part('watchSet','Connect my iPhone','Apple Watch and health numbers',`<div id="watchOut"><p class="soft">Loading…</p></div>${WATCH_STEPS}`)
+  +part('watchSet','Connect my iPhone','Reminders, Notes and Apple Watch',`<div id="watchOut"><p class="soft">Loading…</p></div>${PHONE_STEPS}${WATCH_STEPS}`)
   +part('moveSet','Bring things over','From the first hub',`<p class="soft" style="margin-bottom:10px">Choose the file you saved there. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden>`)
   +part('meSet','Account',esc(me?.email),`<p style="margin-bottom:10px"><b>Change password</b></p><input type="email" autocomplete="username" value="${esc(me?.email)}" hidden>${field('pwOld','Current password','','type="password" autocomplete="current-password"')}<div style="height:10px"></div>${field('pwNew','New password, at least 10 characters','','type="password" autocomplete="new-password"')}${SHOW}<div class="row" style="margin-top:4px"><button type="button" class="primary" data-act="pwSave">Change password</button></div>
     <p class="soft" style="margin:10px 0 20px">Your other devices may ask you to sign in again.</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div>`)}};
@@ -845,7 +858,7 @@ const ACTS={
   extra:async b=>{const x=find('workouts',b.dataset.id);await put('workouts',x.id,{...strip(x),extra:true})},
   metric:b=>{metricShown=b.dataset.k;drawHealth()},
   watchKey:async b=>{
-    if(b.dataset.on&&!sure(b,'Tap again. The old key will stop working'))return;
+    if(b.dataset.on&&!sure(b,'Tap again. Both stop until you paste the new one'))return;
     const r=await callHealth('key');if($('watchOut'))drawWatch({on:true,last_at:null},r);
   },
   watchOff:async b=>{if(!sure(b,'Tap again to turn off'))return;await callHealth('off');drawWatch({on:false});toast('Off. What already came in stays.')},
