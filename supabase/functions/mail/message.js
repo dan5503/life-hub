@@ -14,6 +14,14 @@ export const serviceFor = (email) => {
 /** App passwords are shown in groups with spaces, or dashes for Apple. Google and Yahoo want the spaces gone. */
 export const cleanPassword = (raw) => String(raw).replace(/\s+/g, "");
 
+/** Apple's app passwords are four groups of letters joined by dashes. Google's and Yahoo's have no dashes. */
+export const mismatch = (service, pass) => {
+  const apple = /^[a-z]{4}(-[a-z]{4}){3}$/i.test(pass);
+  if (apple && service !== "icloud") return "That looks like an Apple app password. It only works with your address ending in @icloud.com, @me.com or @mac.com.";
+  if (!apple && service === "icloud" && /^[a-z]{16}$/i.test(pass)) return "Apple app passwords have dashes, like abcd-efgh-ijkl-mnop. Paste it exactly as Apple shows it.";
+  return null;
+};
+
 const ENTITIES = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', ndash: "-", mdash: "-", hellip: "..." };
 export const htmlText = (html) => String(html)
   .replace(/<!--[\s\S]*?(-->|$)/g, " ")

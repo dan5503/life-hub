@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import PostalMime from 'postal-mime';
-import { cleanPassword, forwardedFrom, htmlText, serviceFor, tidy, toRow } from '../supabase/functions/mail/message.js';
+import { cleanPassword, forwardedFrom, htmlText, mismatch, serviceFor, tidy, toRow } from '../supabase/functions/mail/message.js';
 
 test('only personal addresses are accepted', () => {
   assert.equal(serviceFor(' Me@Gmail.com '), 'gmail');
@@ -27,4 +27,10 @@ test('forwarded mail names the account it first came to', () => {
   const h = [{ key: 'delivered-to', value: 'hub@gmail.com' }, { key: 'x-forwarded-to', value: 'hub@gmail.com' }, { key: 'x-forwarded-for', value: 'old@gmail.com hub@gmail.com' }, { key: 'subject', value: 'x@y.com' }];
   assert.deepEqual(forwardedFrom(h, 'hub@gmail.com'), ['old@gmail.com']);
   assert.deepEqual(forwardedFrom(undefined, 'hub@gmail.com'), []);
+});
+test('a password from the wrong service is spotted', () => {
+  assert.match(mismatch('gmail', 'abcd-efgh-ijkl-mnop'), /Apple/);
+  assert.match(mismatch('icloud', 'abcdefghijklmnop'), /dashes/);
+  assert.equal(mismatch('icloud', 'abcd-efgh-ijkl-mnop'), null);
+  assert.equal(mismatch('gmail', 'abcdefghijklmnop'), null);
 });

@@ -2,7 +2,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ImapFlow } from "npm:imapflow@2.15.2";
 import PostalMime from "npm:postal-mime@4.3.0";
-import { cleanPassword, serviceFor, SERVICES, toRow } from "./message.js";
+import { cleanPassword, mismatch, serviceFor, SERVICES, toRow } from "./message.js";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -23,14 +23,24 @@ const rpc = async (name: string, args = {}) => {
 const BATCH = 40, LOOK_BACK = 60, HEAD_BYTES = 40000;
 type Service = keyof typeof SERVICES;
 
-const open = async (email: string, pass: string, service: Service) => {
+const login = async (user: string, pass: string, service: Service) => {
   const client = new ImapFlow({
-    host: SERVICES[service].host, port: 993, secure: true, auth: { user: email, pass },
+    host: SERVICES[service].host, port: 993, secure: true, auth: { user, pass },
     logger: false, disableAutoIdle: true, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 40000,
   });
   client.on("error", () => {}); // the awaited call reports it
   await client.connect();
   return client;
+};
+// Apple usually wants only the part before the @, and sometimes the whole address.
+const open = async (email: string, pass: string, service: Service) => {
+  if (service !== "icloud") return await login(email, pass, service);
+  try {
+    return await login(email.split("@")[0], pass, service);
+  } catch (e) {
+    if (reason(e) !== "password") throw e;
+    return await login(email, pass, service);
+  }
 };
 // What went wrong, in words safe to show and store. Never includes the server's own text.
 const reason = (e: unknown) => (e as { authenticationFailed?: boolean }).authenticationFailed ? "password" : "connection";
@@ -85,6 +95,8 @@ const add = async (user: string, b: Record<string, string>) => {
   const email = String(b.email ?? "").trim().toLowerCase(), pass = cleanPassword(b.password ?? ""), service = serviceFor(email) as Service | null;
   if (!service) return reply({ error: "This works with Gmail, iCloud and Yahoo addresses. Outlook has to be forwarded to one of those." }, 400);
   if (pass.length < 12 || pass.length > 64) return reply({ error: "That doesn't look like an app password. Don't use your normal password here." }, 400);
+  const wrong = mismatch(service, pass);
+  if (wrong) return reply({ error: wrong }, 400);
   let client: ImapFlow | undefined;
   try {
     client = await open(email, pass, service);
