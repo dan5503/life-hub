@@ -196,3 +196,4 @@ code{font-size:14px;overflow-wrap:anywhere}
 .steps li::before{content:counter(n);position:absolute;left:0;top:-1px;width:26px;height:26px;border-radius:50%;background:var(--main);color:var(--onmain);font-weight:700;font-size:15px;display:grid;place-items:center}
 .linkish{display:inline-flex;align-items:center;min-height:46px;padding:0 16px;border-radius:8px;color:var(--ink);text-decoration:none}
 .part .chips [aria-pressed=true]{background:var(--main)}
+.ways{gap:16px}.ways li{padding-left:0;gap:6px}.ways li::before{display:none}
