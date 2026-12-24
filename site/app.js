@@ -111,7 +111,7 @@ const loadCal=async(force)=>{
 addEventListener('visibilitychange',()=>{if(me&&document.visibilityState==='visible')loadCal().catch(()=>{calAt=0})});
 
 /* ---------- drawing ---------- */
-const FROM={email:'From email',video:'From a saved video',text:'From a text'};
+const FROM={email:'From email',video:'From a saved video',text:'From a text',iphone:'From iPhone'};
 const byWhen=(a,b)=>((a.date||'9999')+(a.time||'99')).localeCompare((b.date||'9999')+(b.time||'99'));
 const list=rows=>'<ul class="list">'+rows.join('')+'</ul>';
 const itemRow=(x,bare)=>{
@@ -377,7 +377,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.tab){location.hash!=='#'+d.tab?location.hash=d.tab:scrollTo(0,0);if(tab!==d.tab)go(d.tab)}
   else if(d.done)finish(d.done);
-  else if(d.new==='settings'){openSettings();if(d.at)$(d.at).scrollIntoView()}
+  else if(d.new==='settings')openSettings(d.at)
   else if(d.lift!==undefined)openLift(d.lift);
   else if(d.edit)openSheet(d.edit,d.id);
   else if(d.new){$('adder').close();openSheet(d.new,null,d.kind?{kind:d.kind}:null)}
@@ -750,19 +750,43 @@ const sure=(b,ask)=>{
   const said=b.textContent;b.dataset.sure='1';b.textContent=ask;setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent=said}},5000);
   return false;
 };
-const openSettings=()=>{
-  openSheet('settings');$('save').hidden=true;$('cancel').textContent='Close';
+const openSettings=part=>{
+  mailKind='';openSheet('settings');$('sheet').scrollTop=0;if(part)$(part).open=true;$('save').hidden=true;$('cancel').textContent='Close';
   callHealth('status').then(drawWatch,()=>drawWatch(null));
   callMail('list').then(r=>drawMail(r.accounts),()=>drawMail(null));
 };
-const mailState=a=>a.error==='password'?'<span class="warn">Needs a new app password. Add this address again below with a new one.</span>'
+const mailState=a=>a.error==='password'?'<span class="warn">Needs a new app password. Pick the service below and add it again.</span>'
   :a.error==='connection'?"Couldn't connect last time. It tries again by itself."
   :!a.ok_at?'Added. The first check starts within a few minutes.'
   :'Last checked '+esc(new Date(a.ok_at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+(a.backlog>0?'. Older mail is still loading.':'');
 const drawMail=list=>{
+  mails=list;drawMailCard();
   const el=$('mailList');if(!el)return;
   el.innerHTML=!list?'<p class="soft">Couldn\'t load your email accounts. Close Settings and open it again.</p>'
     :list.map(a=>`<div class="row between mailrow"><span><b>${esc(a.email)}</b><br><small class="soft">${mailState(a)}</small></span><button type="button" class="plain" data-act="mailDrop" data-id="${esc(a.id)}" aria-label="Remove ${esc(a.email)}">Remove</button></div>`).join('');
+  drawMailAdd();
+};
+// Today asks for an email until one is connected, or until you say not now. A broken one always shows.
+const drawMailCard=()=>{
+  const el=$('mailCard'),bad=mails?.find(a=>a.error==='password');
+  el.hidden=!mails||!(bad||(!mails.length&&!localStorage.getItem('lifehub-nomail')));
+  if(!el.hidden)el.innerHTML=`<p style="flex:1 1 180px"><b>${bad?'Reconnect your email':'Connect your email'}</b><br><span class="soft">${bad?esc(bad.email)+' needs a new app password.':'Life Hub can find dates and to-dos in it for you.'}</span></p><div class="row"><button class="primary" data-new="settings" data-at="mailSet">${bad?'Fix it':'Connect'}</button>${bad?'':'<button class="soft" data-act="noMail">Not now</button>'}</div>`;
+};
+// One service at a time: where to get the app password, then where to paste it.
+const out=(url,text)=>`<a class="plain linkish" href="${url}" target="_blank" rel="noopener">${text}</a>`;
+const MAIL={
+  gmail:['Gmail',out('https://myaccount.google.com/apppasswords','Open Google app passwords'),'Type any name, tap Create, and copy the 16 letters. If Google says it isn\'t available, <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">turn on 2-Step Verification</a> first.'],
+  icloud:['iCloud',out('https://account.apple.com','Open your Apple Account'),'Choose Sign-In and Security, then App-Specific Passwords. Add one and copy it.'],
+  yahoo:['Yahoo',out('https://login.yahoo.com/account/security','Open Yahoo security'),'Find the app password option, make one, and copy it.'],
+  outlook:['Outlook']};
+let mailKind='',mails=null;
+const drawMailAdd=()=>{
+  const el=$('mailNew');if(!el)return;
+  const m=MAIL[mailKind];
+  el.innerHTML=`<p style="margin-bottom:8px"><b>${mails?.length?'Connect another':'Which email do you use?'}</b></p><div class="chips">${Object.entries(MAIL).map(([k,[n]])=>`<button type="button" data-act="mailKind" data-k="${k}" aria-pressed="${k===mailKind}">${n}</button>`).join('')}</div>`
+    +(mailKind==='outlook'?`<p style="margin-top:14px">Outlook can't connect directly. Have it forward to your Gmail, iCloud or Yahoo, then connect that one here.</p><div class="row" style="margin-top:10px">${out('https://support.microsoft.com/en-us/outlook/turn-on-or-off-automatic-forwarding-in-outlook-com','See how to forward')}</div>`
+    :m?`<ol class="steps"><li><b>Get an app password</b><p class="soft">It lets Life Hub read your mail without your real password.</p>${m[1]}<p class="soft">${m[2]}</p></li>
+      <li><b>Paste it here</b>${field('mailAddr','Your '+m[0]+' address','','type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"')}${field('mailPass','App password','','type="password" autocomplete="off"')}<button type="button" class="primary" data-act="mailAdd">Connect</button></li></ol>`:'');
 };
 const copyRow=(label,text)=>`<div class="row between mailrow"><span><small class="soft">${label}</small><br><code>${esc(text)}</code></span><button type="button" class="plain" data-act="copyFeed" data-url="${esc(text)}" aria-label="Copy ${label.toLowerCase()}">Copy</button></div>`;
 const drawWatch=(r,fresh)=>{
@@ -772,31 +796,34 @@ const drawWatch=(r,fresh)=>{
       :r.on?`<p style="margin-bottom:10px">On. ${r.last_at?'Last data came in '+esc(new Date(r.last_at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'.':'Nothing has come in yet.'}</p>`:'')
     +`<div class="row"><button type="button" class="${r.on?'plain':'primary'}" data-act="watchKey" ${r.on?'data-on="1"':''}>${r.on?'Make a new key':'Connect'}</button>${r.on?'<button type="button" class="plain" data-act="watchOff">Turn off</button>':''}</div>`;
 };
-const MAIL_HELP=`<details class="help"><summary>How to get an app password</summary><ul>
-  <li><b>Gmail:</b> <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">open Google app passwords</a>. 2-Step Verification has to be on first.</li>
-  <li><b>iCloud:</b> <a href="https://account.apple.com" target="_blank" rel="noopener">sign in to your Apple Account</a>, then App-Specific Passwords.</li>
-  <li><b>Yahoo:</b> <a href="https://login.yahoo.com/account/security" target="_blank" rel="noopener">open Yahoo security</a>, then create an app password.</li>
-  <li><b>Outlook:</b> Microsoft no longer allows this kind of sign-in. <a href="https://support.microsoft.com/en-us/outlook/turn-on-or-off-automatic-forwarding-in-outlook-com" target="_blank" rel="noopener">Turn on forwarding</a> to one of the other three.</li></ul></details>`;
+const WATCH_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Apple Watch and health data</summary><ol class="steps">
+  <li><b>Get the app that sends it</b>${out('https://apps.apple.com/us/app/health-auto-export-to-csv/id1115567069','Get Health Auto Export')}<p class="soft">Allow it to read Health. Automatic sending needs its paid Premium plan.</p></li>
+  <li><b>Start an automation in it</b><p class="soft">Go to Export, Automated, New Automation. Name it Workouts and choose REST API and JSON.</p></li>
+  <li><b>Paste from here</b><p class="soft">Tap Connect above. Paste the address as the URL. Under HTTP Headers, add the header name and the key.</p></li>
+  <li><b>Choose workouts</b><p class="soft">Data Type: Workouts, Version 2. Route data and workout metrics: off. Date Range: Previous 7 Days. Sync Frequency: 1 hour. Turn on Enabled, save, and tap Run Now.</p></li>
+  <li><b>Make a second one for health numbers</b><p class="soft">Same steps, named Health, with Data Type: Health Metrics. Pick steps, active energy, exercise time, resting heart rate, heart rate variability, sleep, weight and VO2 max. Turn on Summarize Data, by day if it asks.</p></li></ol>
+  <p class="soft" style="margin-top:14px">It sends while your iPhone is unlocked, so new workouts can take a while to appear.</p></details>`;
+const part=(id,title,state,body)=>`<details class="part" id="${id}" name="settings"><summary><span><b>${title}</b><small class="soft">${state}</small></span></summary><div>${body}</div></details>`;
 SHEETS.settings={title:'Settings',html:()=>{
-  const s=pushState();
-  return`<div><b>Alerts on this device</b><p class="soft" style="margin:4px 0 10px">${{on:'On. Tasks alert at their time, events 30 minutes before, and things with no time at 9 AM.',off:'Off.',install:INSTALL,none:"This browser can't show alerts.",blocked:"Blocked. Allow notifications for Life Hub in this device's settings, then come back."}[s]}</p>
-    <div class="row">${s==='on'?'<button type="button" class="plain" data-act="test">Send a test</button><button type="button" class="plain" data-act="alertsOff">Turn off</button>':s==='off'?'<button type="button" class="primary" data-act="alerts">Turn on</button>':''}</div></div>
-  <div><b>See the hub in your calendar</b><p class="soft" style="margin:4px 0 10px">Adds a Life Hub calendar that stays up to date. It holds names and times only. Keep the link to yourself, because anyone who has it can see them.</p><div class="row"><button type="button" class="plain" data-act="feed">Get the calendar link</button></div><div id="feedOut" class="soft"></div></div>
-  <div><b>See your calendar in the hub</b><p class="soft" style="margin:4px 0 10px">Paste a private calendar address and its events show up on Today and Plan. In Google Calendar on a computer: Settings, your calendar, Secret address in iCal format. In iPhone Calendar: turn on Public Calendar for it, then Share Link, which lets anyone with that link see it.</p>
-    ${(find('settings','calendars')?.list||[]).map((c,i)=>`<div class="row between"><span>${esc(c.name)}</span><button type="button" class="plain" data-act="calDrop" data-i="${i}">Remove</button></div>`).join('')}
-    ${field('calName','Name','','placeholder="Family" autocomplete="off"')}<div style="height:10px"></div>${field('calUrl','Calendar address','','inputmode="url" autocomplete="off" autocapitalize="off"')}<div class="row" style="margin-top:10px"><button type="button" class="plain" data-act="calAdd">Add this calendar</button></div></div>
-  <div id="watchSet"><b>Connect my iPhone</b><p class="soft" style="margin:4px 0 10px">Lets your iPhone send Apple Watch workouts, steps, sleep, heart rate and weight to Workouts. The key made here goes on your iPhone, and that last step is still being built.</p><div id="watchOut"><p class="soft">Loading…</p></div></div>
-  <div><b>Your email</b><p class="soft" style="margin:4px 0 10px">Lets the hub find dates and to-dos in your personal Gmail, iCloud or Yahoo. It is read only. Claude reads the messages, and their text is deleted after 14 days.</p>
-    <div id="mailList"><p class="soft">Loading…</p></div>
-    ${field('mailAddr','Email address','','type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"')}<div style="height:10px"></div>${field('mailPass','App password','','type="password" autocomplete="off"')}<p class="soft" style="margin:6px 0 0">Use an app password made just for this, never your normal password.</p>${MAIL_HELP}<div class="row" style="margin-top:10px"><button type="button" class="plain" data-act="mailAdd">Connect this email</button></div></div>
-  <div><b>Bring things over</b><p class="soft" style="margin:4px 0 10px">Choose the file saved from the first hub. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>
-  <div><b>Account</b><p class="soft" style="margin:4px 0 10px">Signed in as ${esc(me?.email)}</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div></div>`}};
+  const s=pushState(),cals=find('settings','calendars')?.list||[];
+  return part('mailSet','Your email','Find dates and to-dos in your mail',`<div id="mailList"><p class="soft">Loading…</p></div><div id="mailNew"></div><p class="soft" style="margin-top:14px">Read only. Claude reads your mail to find dates and to-dos, and its text is deleted after 14 days.</p>`)
+  +part('alertSet','Alerts on this device',{on:'On',off:'Off',install:'Needs the Home Screen app',none:'Not available here',blocked:'Blocked'}[s],`<p class="soft" style="margin-bottom:10px">${{on:'Tasks alert at their time, events 30 minutes before, and things with no time at 9 AM.',off:'Turn them on to get reminders here.',install:INSTALL,none:"This browser can't show alerts.",blocked:"Allow notifications for Life Hub in this device's settings, then come back."}[s]}</p>
+    <div class="row">${s==='on'?'<button type="button" class="plain" data-act="test">Send a test</button><button type="button" class="plain" data-act="alertsOff">Turn off</button>':s==='off'?'<button type="button" class="primary" data-act="alerts">Turn on</button>':''}</div>`)
+  +part('calSet','Calendars',cals.length?cals.map(c=>esc(c.name)).join(', '):'Connect your calendar',`<b>See your calendar in the hub</b><p class="soft" style="margin:4px 0 10px">Paste its private address. Google Calendar, on a computer: Settings, your calendar, Secret address in iCal format. iPhone Calendar: turn on Public Calendar, then Share Link. Anyone with that link can see it.</p>
+    ${cals.map((c,i)=>`<div class="row between"><span>${esc(c.name)}</span><button type="button" class="plain" data-act="calDrop" data-i="${i}">Remove</button></div>`).join('')}
+    ${field('calName','Name','','placeholder="Family" autocomplete="off"')}<div style="height:10px"></div>${field('calUrl','Calendar address','','inputmode="url" autocomplete="off" autocapitalize="off"')}<div class="row" style="margin-top:10px"><button type="button" class="plain" data-act="calAdd">Add this calendar</button></div>
+    <p style="margin-top:20px"><b>See the hub in your calendar</b></p><p class="soft" style="margin:4px 0 10px">Names and times only. Keep the link to yourself.</p><div class="row"><button type="button" class="plain" data-act="feed">Get the calendar link</button></div><div id="feedOut" class="soft"></div>`)
+  +part('watchSet','Connect my iPhone','Apple Watch and health numbers',`<div id="watchOut"><p class="soft">Loading…</p></div>${WATCH_STEPS}`)
+  +part('moveSet','Bring things over','From the first hub',`<p class="soft" style="margin-bottom:10px">Choose the file you saved there. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden>`)
+  +part('meSet','Account',esc(me?.email),'<div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div>')}};
 const ACTS={
+  mailKind:b=>{mailKind=b.dataset.k;drawMailAdd()},
+  noMail:()=>{localStorage.setItem('lifehub-nomail','1');drawMailCard()},
   count:b=>countIn(waiting().filter(h=>h.id===b.dataset.id)),
   extra:async b=>{const x=find('workouts',b.dataset.id);await put('workouts',x.id,{...strip(x),extra:true})},
   metric:b=>{metricShown=b.dataset.k;drawHealth()},
   watchKey:async b=>{
-    if(b.dataset.on&&!sure(b,'Tap again to replace the key'))return;
+    if(b.dataset.on&&!sure(b,'Tap again. The old key will stop working'))return;
     const r=await callHealth('key');if($('watchOut'))drawWatch({on:true,last_at:null},r);
   },
   watchOff:async b=>{if(!sure(b,'Tap again to turn off'))return;await callHealth('off');drawWatch({on:false});toast('Off. What already came in stays.')},
@@ -810,7 +837,7 @@ const ACTS={
   backGo:b=>{backOff=Math.max(0,backOff+ +b.dataset.n);drawBack()},
   lift:b=>{liftShown=b.dataset.ex;drawLifts()},
   alerts:async()=>{const inSheet=$('sheet').open;if(inSheet)closeSheet();await alertsOn()},
-  alertsOff:async()=>{await alertsOff();openSettings();toast('Alerts are off on this device.')},
+  alertsOff:async()=>{await alertsOff();openSettings('alertSet');toast('Alerts are off on this device.')},
   test:async()=>{const r=await callHub('test');toast(r.sent?'Sent. It should arrive in a moment.':"No device took the alert. Turn alerts off and on again.")},
   feed:async()=>{
     const {token}=await callHub('feed'),url=HUB_URL+'/functions/v1/hub?feed='+token;
@@ -824,15 +851,15 @@ const ACTS={
     await put('settings','calendars',{list:[...list,{name,url}]});
     const bad=await loadCal(true).catch(()=>[name]);
     if(bad.includes(name)){await put('settings','calendars',{list});throw new Error("Couldn't read that calendar. Check the address. Google, Apple and Outlook calendars work.")}
-    openSettings();toast('Added. Its events are on Today and Plan.');
+    openSettings('calSet');toast('Added. Its events are on Today and Plan.');
   },
-  calDrop:async b=>{const list=find('settings','calendars').list;await put('settings','calendars',{list:list.filter((_,i)=>i!==+b.dataset.i)});openSettings();toast('Removed')},
+  calDrop:async b=>{const list=find('settings','calendars').list;await put('settings','calendars',{list:list.filter((_,i)=>i!==+b.dataset.i)});openSettings('calSet');toast('Removed')},
   mailAdd:async b=>{
     const v=values(),email=v.mailAddr.trim(),password=v.mailPass;
     if(!email||!password.trim())throw new Error('Fill in the email address and the app password.');
     const box=$('f-mailPass');box.value='';b.textContent='Signing in…'; // never kept on the device, whether it works or not
-    try{const r=await callMail('add',{email,password});if(box.isConnected)$('f-mailAddr').value='';drawMail(r.accounts);toast('Connected. Mail starts loading in a few minutes.')}
-    finally{b.textContent='Connect this email'}
+    try{const r=await callMail('add',{email,password});mailKind='';drawMail(r.accounts);toast('Connected. Mail starts loading in a few minutes.')}
+    finally{b.textContent='Connect'}
   },
   mailDrop:async b=>{
     if(!sure(b,'Tap again to remove'))return;
@@ -886,8 +913,18 @@ const open=async()=>{
   if(!session){const m=location.hash.match(/^#setup=([\w-]+)$/);return gate(m?m[1]:null)}
   me=session.user;$('gate').hidden=true;$('gate').innerHTML='';$('app').hidden=false;
   const from=location.hash.slice(1);go(from||'today');renderAll();drawNudge();connect();openFrom(from);
+  callMail('list').then(r=>drawMail(r.accounts),()=>{});
   if(pushState()==='on')subscribe().catch(()=>{}); // keeps this device's address and time zone fresh
 };
+// An app left open on a phone can stay on an old version for days. When you come back to it, load the new one if nothing is being written.
+const version=()=>Promise.all(['./','app.js','app.css'].map(f=>fetch(f,{method:'HEAD',cache:'no-store'}).then(r=>r.ok?r.headers.get('etag'):Promise.reject()))).then(String);
+let running=version().catch(()=>null);
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState!=='visible')return;
+  const was=await running,now=await version().catch(()=>null);
+  if(!was||!now){running=Promise.resolve(was||now);return}
+  if(was!==now&&!document.querySelector('dialog[open]')&&!breath&&!$('quickText').value&&!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName))location.reload();
+});
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&me)location.reload()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 open();
