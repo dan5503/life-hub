@@ -66,21 +66,26 @@ def samples(kind, days, by_day=False, end=False, source=False):
     of = lambda name: property_(ref(found, 'Health Samples'), name)
     return {'start': text(iso(of('Start Date'))), 'value': text(of('Value')), **({'end': text(iso(of('End Date')))} if end else {}), **({'source': text(of('Source'))} if source else {})}
 
-health = {
+def send(health):
+    return s.action('is.workflow.actions.downloadurl', WFURL=SERVER + 'health', WFHTTPMethod='POST', ShowHeaders=1, WFHTTPHeaders={'x-key': ref(key, 'Text')},
+        WFHTTPBodyType='JSON', WFJSONValues={'samples': health})
+
+got = send({
     'heart_rate': samples('Heart Rate', 2),
     'distance': samples('Walking + Running Distance', 2, source=True),
     'steps': samples('Steps', 7, by_day=True),
     'active_energy': samples('Active Calories', 7, by_day=True),
     'exercise': samples('Exercise Minutes', 7, by_day=True),
+    'sleep': samples('Sleep', 7, end=True),
+})
+said = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='message')
+s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(said)))
+# The iPhone stops at a type it wasn't allowed to read, so these three come after everything else is sent.
+send({
     'resting_heart_rate': samples('Resting Heart Rate', 7),
     'hrv': samples('Heart Rate Variability', 7),
     'weight': samples('Weight', 7),
-    'sleep': samples('Sleep', 7, end=True),
-}
-got = s.action('is.workflow.actions.downloadurl', WFURL=SERVER + 'health', WFHTTPMethod='POST', ShowHeaders=1, WFHTTPHeaders={'x-key': ref(key, 'Text')},
-    WFHTTPBodyType='JSON', WFJSONValues={'samples': health})
-said = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='message')
-s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(said)))
+})
 
 out = s.to_plist()
 out['WFWorkflowImportQuestions'] = [{'ActionIndex': 0, 'Category': 'Parameter', 'ParameterKey': 'WFTextActionText', 'DefaultValue': '',
