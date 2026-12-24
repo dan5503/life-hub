@@ -1,6 +1,6 @@
-// Takes reminders and chosen notes from the owner's iPhone. It uses the same key as the health function, and only receives.
+// Takes reminders, chosen notes and chosen calendars from the owner's iPhone. It uses the same key as the health function, and only receives.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { planNotes, planReminders, readNotes, readReminders } from "./read.js";
+import { allowed, pickCalendars, planNotes, planReminders, readEvents, readNotes, readReminders } from "./read.js";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -23,13 +23,39 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // The shortcut shows whatever comes back, so the phone is answered with one plain sentence.
 const say = (words: string, status = 200) => new Response(words, { status, headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8" } });
 
+const setting = async (owner: string, id: string) => {
+  const { data, error } = await db.from("docs").select("data").eq("user_id", owner).eq("coll", "settings").eq("id", id).maybeSingle();
+  if (error) throw new Error("settings: " + error.message);
+  return data?.data ?? {};
+};
+const save = async (owner: string, data: unknown) => {
+  const { error } = await db.from("docs").upsert({ user_id: owner, coll: "settings", id: "phoneCalendar", data }, { onConflict: "user_id,coll,id" });
+  if (error) throw new Error("settings: " + error.message);
+};
+
 const receive = async (req: Request, key: string) => {
   const owner = await rpc("health_user", { key });
   if (!owner) return say("Life Hub didn't accept this address. Copy a new one from Settings and paste it into the shortcut.", 401);
   const body = await req.text();
   if (body.length > MAX_BYTES) return say("That was too much at once. Send fewer notes.", 413);
-  let text;
-  try { text = JSON.parse(body)?.text; } catch { /* handled below */ }
+  let b, text;
+  try { b = JSON.parse(body); text = b?.text; } catch { /* handled below */ }
+
+  // Calendars take two steps, so events from the ones left out never leave the phone: names first, then events from the chosen ones.
+  if (typeof b?.calendars === "string") {
+    const choice = (await setting(owner, "calendarChoice")).on, calendars = pickCalendars(b.calendars, choice);
+    const old = await setting(owner, "phoneCalendar"), known = new Set(calendars.map((c) => c.name));
+    const kept = (old.calendars ?? []).filter((c: { name: string }) => !known.has(c.name)); // one with nothing coming up is still a calendar
+    await save(owner, { ...old, calendars: pickCalendars([...calendars, ...kept].map((c) => c.name).join("\n"), choice) });
+    return say(allowed(calendars) || "|none|");
+  }
+  if (typeof b?.events === "string") {
+    const { today } = await rpc("phone_seen", { owner }), now = await setting(owner, "phoneCalendar"), calendars = now.calendars ?? [];
+    const events = readEvents(b.events, today, calendars);
+    await save(owner, { calendars, events, at: Date.now() }); // everything each time, so moved and deleted events sort themselves out
+    const off = calendars.filter((c: { on: boolean }) => !c.on).length;
+    return say(`Calendars: ${count(events.length, "event")}.` + (off ? ` ${count(off, "calendar")} left out. Choose which to show in Settings.` : ""));
+  }
   if (typeof text !== "string") return say("Life Hub got nothing. Check that Request Body is JSON, with one Text field named text.", 400);
 
   const reminders = readReminders(text), notes = readNotes(text);
