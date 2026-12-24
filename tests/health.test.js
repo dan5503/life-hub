@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, readDays, readWorkouts } from '../supabase/functions/health/read.js';
+import { findWorkouts, plan, readDays, readWorkouts } from '../supabase/functions/health/read.js';
 // Made-up data in the shape Health Auto Export documents.
 const W = (over = {}) => ({ id: 'A1', name: 'Traditional Strength Training', start: '2027-01-04 23:30:00 -0500', end: '2027-01-05 00:20:00 -0500', duration: 3000,
   activeEnergyBurned: { qty: 310.4, units: 'kcal' }, avgHeartRate: { qty: 121.6, units: 'count/min' }, maxHeartRate: { qty: 158, units: 'count/min' }, ...over });
@@ -45,4 +45,63 @@ test('daily numbers', () => {
 test('part of a day never lowers its total', () => {
   const p = plan([], [{ date: '2027-01-04', steps: 200, restingHr: 55 }], { ...none, health: { '2027-01-04': { steps: 9000, restingHr: 60 } } });
   assert.deepEqual(p.days, [{ date: '2027-01-04', steps: 9000, restingHr: 55 }]);
+});
+
+// ---------- the iPhone shortcut, made-up heart rates ----------
+const at = (mins, sec = 0) => new Date(Date.UTC(2027, 0, 4, 0, mins, sec)).toISOString().slice(0, 19) + '-05:00';
+const heart = (from, to, busy = []) => { // one sample every 5 minutes, and every 5 seconds inside a workout
+  const out = [];
+  for (let m = from; m < to; m++) {
+    if (busy.some(([a, b]) => m >= a && m < b)) for (let s = 0; s < 60; s += 5) out.push([at(m, s), '130 count/min']);
+    else if (m % 5 === 0) out.push([at(m), '65 count/min']);
+  }
+  return { start: out.map(x => x[0]).join('\n'), value: out.map(x => x[1]).join('\n') };
+};
+const seen = f => f.map(w => [w.type, w.date, w.time, w.minutes, w.distance]);
+
+test('a workout is found from heart rate alone', () => {
+  const f = findWorkouts({ heart_rate: heart(0, 1440, [[1080, 1130]]) }, 1);
+  assert.deepEqual(f, [{ id: 'heart-2027-01-04-18:00', type: 'Workout', date: '2027-01-04', time: '18:00', minutes: 50, distance: '', effort: '', note: '', source: 'watch', created: 1, found: true, avgHr: 130, maxHr: 130 }]);
+  assert.deepEqual(findWorkouts({ heart_rate: heart(0, 1440) }), []);
+  assert.deepEqual(findWorkouts({ heart_rate: heart(0, 1440, [[600, 604]]) }), []); // a glance at the heart rate app
+  assert.deepEqual(findWorkouts(undefined), []);
+});
+test('short gaps join, long ones split, and cut-off workouts wait', () => {
+  assert.deepEqual(seen(findWorkouts({ heart_rate: heart(0, 1440, [[600, 620], [623, 640], [700, 720]]) })).map(x => x.slice(2, 4)), [['10:00', 40], ['11:40', 20]]);
+  assert.deepEqual(findWorkouts({ heart_rate: heart(0, 640, [[600, 640]]) }), []); // still going
+  assert.deepEqual(findWorkouts({ heart_rate: heart(610, 1440, [[600, 640]]) }), []); // began before the first sample
+});
+test('distance tells a run from a walk, and is not counted twice', () => {
+  const distance = (miles, extra = []) => { const r = [...Array.from({ length: 30 }, (_, i) => [at(600 + i), miles / 30 + ' mi', 'Watch']), ...extra]; return { start: r.map(x => x[0]).join('\n'), value: r.map(x => x[1]).join('\n'), source: r.map(x => x[2]).join('\n') }; };
+  const go = d => seen(findWorkouts({ heart_rate: heart(0, 1440, [[600, 630]]), distance: d }))[0];
+  assert.deepEqual(go(distance(3, [[at(601), '2.5 mi', 'iPhone']])), ['Run', '2027-01-04', '10:00', 30, '3 mi']);
+  assert.equal(go(distance(1.5))[0], 'Walk');
+  assert.equal(go({ ...distance(4.82803), unit: 'km', value: distance(4.82803).value.replaceAll(' mi', '') })[4], '3 mi');
+});
+test('phone-style dates work, and lines that do not pair up are refused', () => {
+  const start = [], value = [];
+  for (let m = 0; m < 60; m++) for (let i = 0; i < (m >= 10 && m < 40 ? 12 : m % 5 ? 0 : 1); i++) { start.push(`Jan 4, 2027 at 6:${String(m).padStart(2, '0')}\u202fPM`); value.push('120'); }
+  assert.deepEqual(seen(findWorkouts({ heart_rate: { start: start.join('\n'), value: value.join('\n') } })), [['Workout', '2027-01-04', '18:10', 30, '']]);
+  assert.deepEqual(findWorkouts({ heart_rate: { start: start.join('\n'), value: value.slice(1).join('\n') } }), []);
+});
+test('a found workout joins the planned session at that time, once', () => {
+  const [w] = findWorkouts({ heart_rate: heart(0, 1440, [[1080, 1130]]) }), have = x => ({ ...none, workouts: [{ id: 'p', date: '2027-01-04', ...x }] });
+  const planned = { type: 'Strength', plan: { day: 'x' }, time: '18:10', minutes: 40 };
+  assert.deepEqual(plan([w], [], have(planned)).joined.map(j => [j.id, j.minutes, j.avgHr]), [['p', 50, 130]]);
+  assert.equal(plan([w], [], have({ ...planned, time: '07:00' })).added.length, 1);
+  const twice = plan([w], [], have({ type: 'Outdoor Run', source: 'watch', time: '18:01', minutes: 48 }));
+  assert.deepEqual([twice.added.length, twice.joined.length], [0, 0]);
+});
+test('daily numbers from the shortcut', () => {
+  const { days } = readDays({ samples: {
+    steps: { start: [at(60), at(61), at(62)].join('\n'), value: '3,000 count\n2000 count\n4000 count', source: 'Watch\nWatch\niPhone' },
+    active_energy: { start: at(0), value: '512.4 kcal' }, weight: { start: at(400), value: '80 kg' },
+    resting_heart_rate: { start: at(0), value: '56 count/min' },
+    sleep: { start: [at(0), at(60), at(60), at(200)].join('\n'), end: [at(60), at(180), at(180), at(230)].join('\n'), value: 'Core\nREM\nAsleep\nAwake' } } });
+  assert.deepEqual(days, [{ date: '2027-01-04', steps: 5000, kcal: 512, restingHr: 56, weightLb: 176.4, sleepHours: 3 }]);
+});
+test('a Watch that checks every few seconds all day does not make the whole day a workout', () => {
+  const start = [], value = [];
+  for (let m = 0; m < 1440; m++) for (let s = 0; s < 60; s += 10) { start.push(at(m, s)); value.push(m >= 600 && m < 645 ? '125' : '68'); }
+  assert.deepEqual(seen(findWorkouts({ heart_rate: { start: start.join('\n'), value: value.join('\n') } })), [['Workout', '2027-01-04', '10:00', 45, '']]);
 });
