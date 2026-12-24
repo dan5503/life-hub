@@ -61,11 +61,13 @@ s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub
 # The iPhone stops a shortcut at the first kind with nothing to read. So each search looks back years and keeps only the
 # newest few, and only kinds nearly every iPhone and Watch has are sent together. The server then says which others to
 # read, and each is sent as soon as it's read.
+# A limit cuts the samples before they are added up by day, so daily totals have none. Each sample takes the phone
+# 50 to 90 ms, so the rest are kept to about a day of heart rate and a few nights of sleep.
 def find(kind, days, limit, by_day=False):
     rows = [{'Property': 'Type', 'Operator': 4, 'Removable': False, 'Bounded': True, 'Values': {'Enumeration': {'WFSerializationType': 'WFStringSubstitutableState', 'Value': kind}}},
             {'Property': 'Start Date', 'Operator': 1001, 'Removable': True, 'Bounded': True, 'Values': {'Number': days, 'Unit': 16}}]
-    found = s.action('is.workflow.actions.filter.health.quantity', **({'WFHKSampleFilteringGroupBy': 'Day'} if by_day else {}),
-        WFContentItemSortProperty='Start Date', WFContentItemSortOrder='Latest First', WFContentItemLimitEnabled=True, WFContentItemLimitNumber=limit,
+    found = s.action('is.workflow.actions.filter.health.quantity', **({'WFHKSampleFilteringGroupBy': 'Day', 'WFHKSampleFilteringFillMissing': True} if by_day else {}),
+        WFContentItemSortProperty='Start Date', WFContentItemSortOrder='Latest First', **({'WFContentItemLimitEnabled': True, 'WFContentItemLimitNumber': limit} if limit else {}),
         WFContentItemFilter={'WFSerializationType': 'WFContentPredicateTableTemplate', 'Value': {
             'WFActionParameterFilterPrefix': 1, 'WFContentPredicateBoundedDate': False, 'WFActionParameterFilterTemplates': rows}})
     return lambda name: property_(ref(found, 'Health Samples'), name)
@@ -77,10 +79,10 @@ def group(of, source=False):
     return {'start': text(iso(of('Start Date'))), 'value': text(of('Value')), **({'source': text(of('Source'))} if source else {})}
 
 got = send({'more': 'yes', 'samples': {
-    'steps': group(find('Steps', 60, 8, by_day=True)),
-    'active_energy': group(find('Active Calories', 60, 8, by_day=True)),
-    'heart_rate': group(find('Heart Rate', YEARS, 3000)),
-    'distance': group(find('Walking + Running Distance', YEARS, 1500), source=True),
+    'steps': group(find('Steps', 8, None, by_day=True)),
+    'active_energy': group(find('Active Calories', 8, None, by_day=True)),
+    'heart_rate': group(find('Heart Rate', YEARS, 1000)),
+    'distance': group(find('Walking + Running Distance', YEARS, 300), source=True),
 }})
 said = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='message')
 s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(said)))
@@ -88,8 +90,8 @@ s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub
 more = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='next')
 loop = s.repeat_each(ref(more, 'Dictionary Value'))
 kind = s.action('is.workflow.actions.gettext', WFTextActionText=text(repeat_item()))
-for name, label, days, limit, by_day in [('exercise', 'Exercise Minutes', 365, 8, True), ('sleep', 'Sleep', YEARS, 200, False),
-        ('resting_heart_rate', 'Resting Heart Rate', YEARS, 14, False), ('hrv', 'Heart Rate Variability', YEARS, 60, False), ('weight', 'Weight', YEARS, 10, False)]:
+for name, label, days, limit, by_day in [('exercise', 'Exercise Time', 8, None, True), ('sleep', 'Sleep', YEARS, 100, False),
+        ('resting_heart_rate', 'Resting Heart Rate', YEARS, 7, False), ('hrv', 'Heart Rate Variability', YEARS, 30, False), ('weight', 'Weight', YEARS, 10, False)]:
     this = s.if_(ref(kind, 'Text'), 'contains', name)
     of = find(label, days, limit, by_day)
     for part, content in [('Start', iso(of('Start Date'))), ('Value', of('Value')), ('End', iso(of('End Date')))]:
