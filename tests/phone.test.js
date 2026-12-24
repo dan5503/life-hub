@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allowed, pickCalendars, readEvents, planNotes, planReminders, readNotes, readReminders, readWhen } from '../supabase/functions/phone/read.js';
+import { allowed, pickCalendars, readEvents, planFinish, planNotes, planReminders, readNotes, readReminders, readWhen } from '../supabase/functions/phone/read.js';
 
 const send = rows => rows.map(([title, due, made]) => `Reminder: ${title}\nDue: ${due}\nMade: ${made}`).join('\n');
 const milk = ['Buy milk', 'Dec 28, 2026 at 5:30\u202fPM', 'Dec 1, 2026 at 9:00 AM'];
@@ -70,4 +70,27 @@ test('events keep their time, all-day ones cover each day, and other calendars a
     ev('One day', '2026-12-30T00:00:00-05:00', '2026-12-30T00:00:00-05:00', 'Yes', 'Home'), ev('Work', '2026-12-28T17:30:00-05:00', '2026-12-28T18:00:00-05:00', 'No', 'Tickets'), ev('Earlier', '2026-12-23T09:00:00-05:00', '', 'No', 'Home')].join('\n'),
     '2026-12-24', [{ name: 'Home', on: true }, { name: 'Tickets', on: false }]);
   assert.deepEqual(out.map(e => [e.title, e.date, e.time, e.place]), [['Trip', '2026-12-24', '', ''], ['Trip', '2026-12-25', '', ''], ['Dentist', '2026-12-28', '17:30', '1 Main St, Town'], ['One day', '2026-12-30', '', '']]);
+});
+
+test('a reminder ticked in the app is finished on the phone, and only that one', () => {
+  const start = p => [p.add.map(a => a.id), seenAfter(p)];
+  const text = send([milk, dues]), [ids, seen] = start(planReminders(readReminders(text), {}, '2026-12-23'));
+  assert.deepEqual(planFinish(text, seen, []), { ids: [], words: '' });
+  assert.deepEqual(planFinish(text, seen, [ids[1]]), { ids: [ids[1]], words: send([dues]) });
+  assert.deepEqual(planFinish(text, seen, ids).words, send([milk]) + '\n---\n' + send([dues]));
+  assert.deepEqual(planFinish(text, {}, ids).ids, []); // never seen before
+  assert.deepEqual(planFinish(text, { ...seen, [ids[0]]: { ...seen[ids[0]], gone: true } }, [ids[0]]).ids, []); // opened again on the phone
+  assert.deepEqual(planFinish(send([[milk[0], 'Dec 29, 2026 at 5:30 PM', milk[2]]]), seen, [ids[0]]).ids, []); // moved, or the next turn of a repeating one
+});
+test('reminders that cannot be told apart are never finished', () => {
+  const tick = rows => { const text = send(rows), p = planReminders(readReminders(text), {}, '2026-12-23'); return [planFinish(text, seenAfter(p), [p.add[0].id]).ids.length, planFinish(text, seenAfter(p), p.add.map(a => a.id)).ids.length]; };
+  assert.deepEqual(tick([milk, milk]), [0, 0]);
+  assert.deepEqual(tick([milk, [milk[0], 'Dec 30, 2026 at 1:00 PM', milk[2]]]), [0, 0]); // same name, made the same minute
+  assert.deepEqual(tick([milk, [milk[0], milk[1], 'Dec 2, 2026 at 9:00 AM']]), [1, 2]); // same name, made at another time
+  assert.deepEqual(tick([milk, ['BUY MILK', milk[1], milk[2]]]), [0, 0]);
+});
+test('one finished from the app and opened again there stays open', () => {
+  const p = planReminders(readReminders(send([milk, dues])), {}, '2026-12-23'), seen = seenAfter(p), id = p.add[1].id;
+  const q = planReminders(readReminders(send([milk])), { ...seen, [id]: { ...seen[id], asked: true } }, '2026-12-24');
+  assert.deepEqual([q.patch, q.marks.map(m => [m.id, m.gone])], [[], [[id, true]]]);
 });

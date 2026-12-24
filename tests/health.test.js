@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blank, EXTRAS, findWorkouts, named, plan, readDays, readWorkouts } from '../supabase/functions/health/read.js';
+import { blank, EXTRAS, findWorkouts, howMany, JOBS, named, plan, readDays, readWorkouts } from '../supabase/functions/health/read.js';
 // Made-up data in the shape Health Auto Export documents.
 const W = (over = {}) => ({ id: 'A1', name: 'Traditional Strength Training', start: '2027-01-04 23:30:00 -0500', end: '2027-01-05 00:20:00 -0500', duration: 3000,
   activeEnergyBurned: { qty: 310.4, units: 'kcal' }, avgHeartRate: { qty: 121.6, units: 'count/min' }, maxHeartRate: { qty: 158, units: 'count/min' }, ...over });
@@ -152,4 +152,22 @@ test('a Watch that checks all day gets an estimate for the hard part only', () =
   const start = [], value = [];
   for (let m = 0; m < 1440; m++) for (let s = 0; s < 60; s += 10) { start.push(at(m, s)); value.push(m >= 600 && m < 645 ? '125' : '68'); }
   assert.deepEqual(readDays({ samples: { heart_rate: { start: start.join('\n'), value: value.join('\n') } } }).days, [{ date: '2027-01-04', exerciseEst: 45 }]);
+});
+test('the newer shortcut sends the heart with distance, and leftovers from other kinds are ignored', () => {
+  const at = m => `2027-01-04T${String(9 + Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00-05:00`;
+  const ms = [0, 5, ...Array.from({ length: 90 }, (_, i) => 20 + Math.floor(i / 3)), 60, 70], col = f => ms.map(f).join('\n');
+  const two = { start: at(30), value: '3 mi', source: 'Watch' }, one = { start: col(at), value: col(m => m >= 20 && m < 50 ? '140' : '70'), end: '2026-01-01T00:00:00-05:00' };
+  const body = named({ kind: 'beats', samples: { one, two } });
+  assert.deepEqual(findWorkouts(body.samples).map(w => [w.type, w.time, w.minutes, w.distance]), [['Run', '09:20', 30, '3 mi']]);
+  assert.deepEqual(readDays(body).days, []); // the first reading is after dawn, so the day is incomplete
+  assert.deepEqual(Object.keys(named({ kind: 'weight', samples: { one, two } }).samples), ['weight']);
+  assert.ok(JOBS.every(k => ![...JOBS, ...EXTRAS].some(o => o !== k && o.includes(k))));
+});
+test('days filled in with nothing are dropped', () => {
+  const one = { start: '2027-01-03T00:00:00-05:00\n2027-01-04T00:00:00-05:00', value: '0 lb\n181.5 lb' };
+  assert.deepEqual(readDays(named({ kind: 'weight', samples: { one } })).days, [{ date: '2027-01-04', weightLb: 181.5 }]);
+});
+test('the phone is asked for more readings after a longer gap', () => {
+  assert.deepEqual([null, 0.1, 24, 48, 500].map(h => howMany(h).beats), [3000, 1500, 1500, 2700, 3000]);
+  assert.equal(howMany(24).miles, 500);
 });

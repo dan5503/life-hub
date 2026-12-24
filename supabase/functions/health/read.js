@@ -80,8 +80,23 @@ export const readDays = (body) => daily([...list(body?.data?.metrics), ...shortc
    Each group is a few strings with one line per sample: {start, value, end?, source?, unit?}. */
 /** Kinds the shortcut reads one at a time after the main ones, surest first. */
 export const EXTRAS = ["sleep", "resting_heart_rate", "hrv", "exercise", "weight"];
-/** One of those arrives as {kind, samples: {one: {...}}}; everything after this reads it under its own name. */
-export const named = (body) => EXTRAS.includes(body?.kind) ? { ...body, samples: { [body.kind]: body.samples?.one } } : body;
+/** The same for the newer shortcut, which also reads the heart (beats, with distance beside it) this way, since that
+ *  takes longest. Exercise is left out, because iPhones that give no access to it would stop there: exerciseMinutes
+ *  stands in. The shortcut can still read it, so putting it back here is all it takes. */
+export const JOBS = ["sleep", "resting_heart_rate", "hrv", "beats", "weight"];
+/** One of those arrives as {kind, samples: {one: {...}, two: {...}}}; everything after this reads it under its own name. */
+export const named = (body) => {
+  const { one, two } = body?.samples ?? {};
+  // The shortcut's fields keep what the kind before left in them, so only the ones each kind fills are used.
+  if (body?.kind === "beats") return { ...body, samples: { heart_rate: { start: one?.start, value: one?.value }, distance: two } };
+  return EXTRAS.includes(body?.kind) ? { ...body, samples: { [body.kind]: one } } : body;
+};
+/** How many of the newest readings to ask for, given the hours since the last ones came. At rest a Watch takes about 22 an
+ *  hour and in a workout 12 a minute, so this covers the gap and a workout. Each takes the phone a moment, hence the most. */
+export const howMany = (hours) => {
+  const beats = hours === null || hours === undefined ? 3000 : Math.round(Math.min(3000, Math.max(1500, 300 + 50 * hours)));
+  return { beats, miles: Math.round(beats / 3) };
+};
 /** True when a send from the shortcut holds no reading at all, so its owner isn't told that all is well. */
 export const blank = (body) => !!body?.samples && !Object.values(body.samples).some((g) => rows(g).length);
 

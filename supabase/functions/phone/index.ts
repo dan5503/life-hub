@@ -1,6 +1,7 @@
-// Takes reminders, chosen notes and chosen calendars from the owner's iPhone. It uses the same key as the health function, and only receives.
+// Takes reminders, chosen notes and chosen calendars from the owner's iPhone. It uses the same key as the health
+// function. The one thing it gives back is which reminders were ticked in the app, so the phone can mark them complete.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { allowed, pickCalendars, planNotes, planReminders, readEvents, readNotes, readReminders } from "./read.js";
+import { allowed, pickCalendars, planFinish, planNotes, planReminders, readEvents, readNotes, readReminders } from "./read.js";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -56,22 +57,35 @@ const receive = async (req: Request, key: string) => {
     const off = calendars.filter((c: { on: boolean }) => !c.on).length;
     return say(`Calendars: ${count(events.length, "event")}.` + (off ? ` ${count(off, "calendar")} left out. Choose which to show in Settings.` : ""));
   }
+  if (typeof b?.added === "string") return reply({ message: "Thanks" });
   if (typeof text !== "string") return say("Life Hub got nothing. Check that Request Body is JSON, with one Text field named text.", 400);
+
+  // Since version 5 the shortcut asks for both: words to show, and reminders to finish. It can also make the reminders in add
+  // ([{id, title, when}]) and then send {added}; nothing is asked for yet.
+  const both = b.back === "yes";
+  const answer = (message: string, finish = "", status = 200) => both ? reply({ message, finish, add: [] }, status) : say(message, status);
 
   const reminders = readReminders(text), notes = readNotes(text);
   if (!reminders.length && !notes.length) {
-    return say(text.trim() ? "Life Hub couldn't read that. Check the labels: Reminder, Due and Made, or Note, Made and Text." : "Nothing to send.", text.trim() ? 400 : 200);
+    return text.trim() ? answer("Life Hub couldn't read that. Check the labels: Reminder, Due and Made, or Note, Made and Text.", "", 400) : answer("Nothing to send.");
   }
   const { seen, today } = await rpc("phone_seen", { owner }), said = [];
+  let finish = { ids: [] as string[], words: "" };
   if (reminders.length) {
     await rpc("phone_save", { owner, which: "items", ...planReminders(reminders, seen.items ?? {}, today) });
-    said.push(count(reminders.length, "open reminder"));
+    if (both) {
+      const { data, error } = await db.from("docs").select("id").eq("user_id", owner).eq("coll", "items").eq("data->>done", "true").like("id", "reminder-%");
+      if (error) throw new Error("ticked: " + error.message);
+      finish = planFinish(text, seen.items ?? {}, (data ?? []).map((d) => d.id));
+      await rpc("phone_asked", { owner, ids: finish.ids });
+    }
+    said.push(count(reminders.length - finish.ids.length, "open reminder"));
   }
   if (notes.length) {
     await rpc("phone_save", { owner, which: "notes", ...planNotes(notes, seen.notes ?? {}) });
     said.push(count(notes.length, "note"));
   }
-  return say(`Life Hub is up to date: ${said.join(" and ")}.`);
+  return answer(`Life Hub is up to date: ${said.join(" and ")}.` + (finish.ids.length ? ` ${count(finish.ids.length, "reminder")} you checked off in Life Hub ${finish.ids.length === 1 ? "is" : "are"} being completed in Reminders.` : ""), finish.words);
 };
 
 Deno.serve(async (req) => {

@@ -833,8 +833,8 @@ const drawShortcut=(r,fresh)=>{
   el.innerHTML=(r.on&&!fresh?`<p>Reminders and Notes: ${cameIn(r.phone_at)}</p><p>Apple Watch: ${cameIn(r.last_at)}</p>`:'')+`<ol class="steps">
     <li><b>Add the shortcut</b>${fresh?`<p>${fresh.copied?'Your key is copied.':'Copy your key first.'} Open the shortcut, tap Add, and paste the key when it asks.</p><a class="primary linkish" style="color:var(--onmain)" href="${inSafari(SHORTCUT)}" target="_blank" rel="noopener">Open the shortcut</a><p class="soft">If Safari downloads it, tap the arrow in Safari's toolbar, then Downloads, then Send to Life Hub.</p>${navigator.standalone===true?`<p class="soft">Nothing opened? <a href="${SHORTCUT}" target="_blank" rel="noopener">Try this link</a>, then tap the compass to open it in Safari.</p>`:''}${copyRow('Your key, shown only this once',fresh.key)}`
       :`<p class="soft">Do this on your iPhone. It copies a key, and the shortcut asks for it once.</p><button type="button" class="${r.on?'plain':'primary'}" data-act="shortcut" ${r.on?'data-on="1"':''}>${r.on?'Add it again':'Add the shortcut'}</button>`}</li>
-    <li><b>Run it once</b><p class="soft">Allow what it asks.</p>${RUN}</li>
-    <li><b>Have it run every day</b><p class="soft">In the shortcut's Automation settings, choose Time of Day, pick a time you're usually on your phone, and let it run without asking. Health numbers can't be read while it's locked.</p></li></ol>`;
+    <li><b>Run it once</b><p class="soft">Allow what it asks, and keep the screen on until it says All done. The first time takes a few minutes.</p>${RUN}</li>
+    <li><b>Have it run every day</b><p class="soft">In the shortcut's Automation settings, turn on Time of Day at 9:00 PM and let it run without asking. If it isn't listed, add it. Pick another time if you're not usually on your phone then, because health numbers can't be read while it's locked.</p></li></ol>`;
 };
 const RUN='<a class="plain linkish" href="shortcuts://run-shortcut?name=Send%20to%20Life%20Hub">Run it</a>';
 const drawPhoneCals=()=>{
@@ -849,7 +849,7 @@ document.addEventListener('change',async e=>{
   const on=e.target.checked;
   try{await put('settings','calendarChoice',{on:{...find('settings','calendarChoice')?.on,[name]:on}})}catch{drawPhoneCals();failed()}
 });
-const PHONE_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Reminders and Notes</summary><p class="soft">You build a small shortcut once, on your iPhone. It only sends to Life Hub and changes nothing on your phone.</p><ol class="steps">
+const PHONE_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Reminders and Notes</summary><p class="soft">You build a small shortcut once, on your iPhone. This one only sends to Life Hub and changes nothing on your phone.</p><ol class="steps">
   <li><b>Find your reminders</b><p class="soft">In the Shortcuts app, tap + and add Find Reminders. Tap Add Filter and set Is Completed to No.</p></li>
   <li><b>Go through them</b><p class="soft">Add Repeat with Each, using Reminders.</p></li>
   <li><b>Say what to send</b><p class="soft">Inside the repeat, add Text and paste this:</p>${copyRow('Text for reminders','Reminder: \nDue: \nMade: ')}<p class="soft">After each label, insert Repeat Item, tap it, and choose Title, then Due Date, then Creation Date.</p></li>
@@ -857,7 +857,7 @@ const PHONE_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Re
   <li><b>Try it</b><p class="soft">Add Show Notification with Contents of URL. Name the shortcut Send to Life Hub, tap play, and allow what it asks. It should say "Life Hub is up to date".</p></li>
   <li><b>Run it every day</b><p class="soft">In the shortcut's Automation settings, choose Time of Day and let it run without asking.</p></li>
   <li><b>Add notes, if you like</b><p class="soft">In Notes, make a folder named Life Hub for the ones to send. Duplicate the shortcut, use Find Notes with Folder set to Life Hub, and paste this instead:</p>${copyRow('Text for notes','Note: \nMade: \nText: ')}<p class="soft">After the labels, choose Name, then Creation Date, then Body.</p></li></ol>
-  <p class="soft" style="margin-top:14px">It goes one way, from your phone to here. Reminders keep alerting from your phone, so Life Hub stays quiet about them.</p></details>`;
+  <p class="soft" style="margin-top:14px">This one goes one way, from your phone to here. The ready-made shortcut also completes reminders you check off here. Reminders keep alerting from your phone, so Life Hub stays quiet about them.</p></details>`;
 const WATCH_STEPS=`<details class="help" style="margin-top:8px"><summary>Other ways: Apple Watch through a paid app</summary><ol class="steps">
   <li><b>Get the app that sends it</b>${out('https://apps.apple.com/us/app/health-auto-export-to-csv/id1115567069','Get Health Auto Export')}<p class="soft">Allow it to read Health. Automatic sending needs its paid Premium plan.</p></li>
   <li><b>Start an automation in it</b><p class="soft">Go to Export, Automated, New Automation. Name it Workouts and choose REST API and JSON.</p></li>

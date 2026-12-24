@@ -51,10 +51,35 @@ export const readNotes = text => {
   })));
 };
 
+/** Each reminder just as the phone wrote it, by id. One whose name and moment another shares is left out, since they can't be told apart. */
+const asWritten = text => {
+  const by = new Map();
+  for (const p of pieces(text)) {
+    const words = p.match(/^\s*(Reminder:[\s\S]*?\r?\n[ \t]*Due:.*\r?\n[ \t]*Made:.*)/i)?.[1], [r] = readReminders(p);
+    if (words && r) by.set(r.id, by.has(r.id) ? '' : words);
+  }
+  return by;
+};
+/**
+ * Reminders ticked in the app and still open on the phone, for the shortcut to mark complete: {ids, words}.
+ * One that changed on the phone since it was ticked is left alone: that includes the next turn of a repeating one.
+ * The shortcut looks for each reminder's own words inside these, so any that would also catch another reminder are left out.
+ */
+export const planFinish = (text, seen, ticked) => {
+  const written = asWritten(text), low = s => s.toLowerCase(), done = new Set(ticked), ids = [];
+  for (const r of readReminders(text)) {
+    const words = written.get(r.id), old = seen[r.id];
+    if (!words || !done.has(r.id) || !old || old.gone || old.mark !== markOf(r)) continue;
+    const caught = pieces(text).filter(p => low(words).includes(low(p.trim())));
+    if (caught.length === 1) ids.push(r.id);
+  }
+  return { ids, words: ids.map(id => written.get(id)).join('\n---\n') };
+};
+
 const markOf = ({ id, ...r }) => print(JSON.stringify(r));
 
 /**
- * What to change, given what was seen last time ({id: {mark, gone}}).
+ * What to change, given what was seen last time ({id: {mark, gone, asked}}). Asked means the app had the phone finish it.
  * The phone only overrules the app when the thing changed on the phone since then, so ticks, edits and deletes made in the app stay.
  */
 export const planReminders = (rows, seen, today, now = Date.now()) => {
@@ -68,7 +93,7 @@ export const planReminders = (rows, seen, today, now = Date.now()) => {
   // Open last time and not there now: finished or deleted on the phone. Nothing at all is never sent here, since it may mean the phone could not read them.
   const open = Object.keys(seen).filter(id => !seen[id].gone);
   if (here.size) for (const id of open) if (!here.has(id)) {
-    patch.push({ id, data: { done: true, doneOn: today } });
+    if (!seen[id].asked) patch.push({ id, data: { done: true, doneOn: today } }); // finished from the app, so if it's open there again, that was on purpose
     marks.push({ id, mark: seen[id].mark, gone: true });
   }
   return { add, patch, marks };
