@@ -80,11 +80,10 @@ got = send({
 })
 said = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='message')
 s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(said)))
-# The iPhone stops at a type it wasn't allowed to read, so these three come after everything else is sent.
+# The iPhone stops at a type it wasn't allowed to read, so these come after everything else is sent. Weight is left out: an iPhone never offered access to it.
 send({
     'resting_heart_rate': samples('Resting Heart Rate', 7),
     'hrv': samples('Heart Rate Variability', 7),
-    'weight': samples('Weight', 7),
 })
 
 out = s.to_plist()
