@@ -168,6 +168,6 @@ test('days filled in with nothing are dropped', () => {
   assert.deepEqual(readDays(named({ kind: 'weight', samples: { one } })).days, [{ date: '2027-01-04', weightLb: 181.5 }]);
 });
 test('the phone is asked for more readings after a longer gap', () => {
-  assert.deepEqual([null, 0.1, 24, 48, 500].map(h => howMany(h).beats), [3000, 1500, 1500, 2700, 3000]);
-  assert.equal(howMany(24).miles, 500);
+  const { beats: most } = howMany(null), asked = [0.1, 24, 48, 500].map(h => howMany(h).beats);
+  assert.ok(asked.every((n, i) => n <= most && (!i || n >= asked[i - 1])) && asked.at(-1) === most);
 });

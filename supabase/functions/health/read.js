@@ -82,8 +82,9 @@ export const readDays = (body) => daily([...list(body?.data?.metrics), ...shortc
 export const EXTRAS = ["sleep", "resting_heart_rate", "hrv", "exercise", "weight"];
 /** The same for the newer shortcut, which also reads the heart (beats, with distance beside it) this way, since that
  *  takes longest. Exercise is left out, because iPhones that give no access to it would stop there: exerciseMinutes
- *  stands in. The shortcut can still read it, so putting it back here is all it takes. */
-export const JOBS = ["sleep", "resting_heart_rate", "hrv", "beats", "weight"];
+ *  stands in. Weight waits until the heart is known to arrive. The shortcut can still read both, so putting them back
+ *  here is all it takes. */
+export const JOBS = ["sleep", "resting_heart_rate", "hrv", "beats"];
 /** One of those arrives as {kind, samples: {one: {...}, two: {...}}}; everything after this reads it under its own name. */
 export const named = (body) => {
   const { one, two } = body?.samples ?? {};
@@ -92,9 +93,10 @@ export const named = (body) => {
   return EXTRAS.includes(body?.kind) ? { ...body, samples: { [body.kind]: one } } : body;
 };
 /** How many of the newest readings to ask for, given the hours since the last ones came. At rest a Watch takes about 22 an
- *  hour and in a workout 12 a minute, so this covers the gap and a workout. Each takes the phone a moment, hence the most. */
+ *  hour and in a workout 12 a minute, so this covers the gap and a workout. The most is what a phone can take: one stopped at 3000. */
+const MOST = 1200;
 export const howMany = (hours) => {
-  const beats = hours === null || hours === undefined ? 3000 : Math.round(Math.min(3000, Math.max(1500, 300 + 50 * hours)));
+  const beats = hours === null || hours === undefined ? MOST : Math.round(Math.min(MOST, Math.max(1000, 300 + 50 * hours)));
   return { beats, miles: Math.round(beats / 3) };
 };
 /** True when a send from the shortcut holds no reading at all, so its owner isn't told that all is well. */
