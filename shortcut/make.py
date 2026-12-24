@@ -1,0 +1,68 @@
+# Writes "Send to Life Hub", the iPhone shortcut that sends open reminders, notes in the "Life Hub" folder, and recent
+# health samples to the owner's own hub. It holds no key: the phone asks for it when the shortcut is added. Every run shows what was sent.
+# Needs: pip install shortcutkit==3.2.0    Use: python3 make.py out.shortcut
+# Then, on a Mac signed in to iCloud: shortcuts sign --mode anyone --input out.shortcut --output "Send to Life Hub.shortcut"
+import plistlib, sys
+from shortcutkit import Shortcut, property_, ref, repeat_item, text, variable
+
+SERVER = 'https://nsztlfsgtiasgaayxrrq.supabase.co/functions/v1/'
+item = lambda name: property_(repeat_item(), name)
+s = Shortcut('Send to Life Hub', color='Yellow')
+key = s.action('is.workflow.actions.gettext', WFTextActionText='')
+
+found = s.action('is.workflow.actions.filter.reminders', WFContentItemFilter={'WFSerializationType': 'WFContentPredicateTableTemplate', 'Value': {
+    'WFActionParameterFilterPrefix': 1, 'WFContentPredicateBoundedDate': False,
+    'WFActionParameterFilterTemplates': [{'Property': 'Is Completed', 'Operator': 4, 'Removable': True, 'Values': {'Bool': False}}]}})
+loop = s.repeat_each(ref(found, 'Reminders'))
+s.action('is.workflow.actions.gettext', WFTextActionText=text('Reminder: ', item('Title'), '\nDue: ', item('Due Date'), '\nMade: ', item('Creation Date')))
+reminders = s.end_repeat_each(loop)
+
+notes = s.action('is.workflow.actions.filter.notes')
+loop = s.repeat_each(ref(notes, 'Note'))
+folder = s.action('is.workflow.actions.gettext', WFTextActionText=text(item('Folder')))
+only = s.if_(ref(folder, 'Text'), 'contains', 'Life Hub')  # other notes never leave the phone
+one = s.action('is.workflow.actions.gettext', WFTextActionText=text('Note: ', item('Name'), '\nMade: ', item('Creation Date'), '\nText: ', item('Body')))
+s.action('is.workflow.actions.appendvariable', WFVariableName='Chosen notes', WFInput=ref(one, 'Text'))
+s.end_if(only)
+s.end_repeat_each(loop)
+
+got = s.action('is.workflow.actions.downloadurl', WFURL=text(SERVER + 'phone?key=', ref(key, 'Text')), WFHTTPMethod='POST', WFHTTPBodyType='JSON',
+    WFJSONValues={'text': text(ref(reminders), '\n', variable('Chosen notes'))})
+s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(got)))
+
+# Health goes last and on its own, so a problem there can't hold up reminders. The format is the health function's: one
+# line per sample in each field, so a whole list goes in at once.
+def iso(a):
+    v = dict(a['Value'])
+    v['Aggrandizements'] = [*v.get('Aggrandizements', []), {'Type': 'WFDateFormatVariableAggrandizement', 'WFDateFormatStyle': 'ISO 8601', 'WFISO8601IncludeTime': True}]
+    return {**a, 'Value': v}
+
+def samples(kind, days, by_day=False, end=False, source=False):
+    rows = [{'Property': 'Type', 'Operator': 4, 'Removable': False, 'Values': {'Enumeration': {'WFSerializationType': 'WFStringSubstitutableState', 'Value': kind}}},
+            {'Property': 'Start Date', 'Operator': 1001, 'Removable': True, 'Values': {'Number': days, 'Unit': 16}}]
+    found = s.action('is.workflow.actions.filter.health.quantity', **({'WFHKSampleFilteringGroupBy': 'Day'} if by_day else {}), WFContentItemFilter={
+        'WFSerializationType': 'WFContentPredicateTableTemplate', 'Value': {'WFActionParameterFilterPrefix': 1, 'WFContentPredicateBoundedDate': False, 'WFActionParameterFilterTemplates': rows}})
+    of = lambda name: property_(ref(found, 'Health Samples'), name)
+    return {'start': text(iso(of('Start Date'))), 'value': text(of('Value')), **({'end': text(iso(of('End Date')))} if end else {}), **({'source': text(of('Source'))} if source else {})}
+
+health = {
+    'heart_rate': samples('Heart Rate', 2),
+    'distance': samples('Walking + Running Distance', 2, source=True),
+    'steps': samples('Steps', 7, by_day=True),
+    'active_energy': samples('Active Calories', 7, by_day=True),
+    'exercise': samples('Exercise Minutes', 7, by_day=True),
+    'resting_heart_rate': samples('Resting Heart Rate', 7),
+    'hrv': samples('Heart Rate Variability', 7),
+    'weight': samples('Weight', 7),
+    'sleep': samples('Sleep', 7, end=True),
+}
+got = s.action('is.workflow.actions.downloadurl', WFURL=SERVER + 'health', WFHTTPMethod='POST', ShowHeaders=1, WFHTTPHeaders={'x-key': ref(key, 'Text')},
+    WFHTTPBodyType='JSON', WFJSONValues={'samples': health})
+said = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='message')
+s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(said)))
+
+out = s.to_plist()
+out['WFWorkflowImportQuestions'] = [{'ActionIndex': 0, 'Category': 'Parameter', 'ParameterKey': 'WFTextActionText', 'DefaultValue': '',
+    'Text': 'Paste here. Life Hub already copied your key.'}]
+with open(sys.argv[1], 'wb') as f:
+    plistlib.dump(out, f, fmt=plistlib.FMT_XML)
