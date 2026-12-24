@@ -771,25 +771,30 @@ const drawMail=list=>{
 const drawMailCard=()=>{
   const el=$('mailCard'),bad=mails?.find(a=>a.error==='password');
   el.hidden=!mails||!(bad||(!mails.length&&!localStorage.getItem('lifehub-nomail')));
-  if(!el.hidden)el.innerHTML=`<p style="flex:1 1 180px"><b>${bad?'Reconnect your email':'Connect your email'}</b><br><span class="soft">${bad?esc(bad.email)+' needs a new app password.':'Start with your new Gmail. It takes a few minutes.'}</span></p><div class="row"><button class="primary" data-new="settings" data-at="mailSet">${bad?'Fix it':'Connect'}</button>${bad?'':'<button class="soft" data-act="noMail">Not now</button>'}</div>`;
+  if(!el.hidden)el.innerHTML=`<p style="flex:1 1 180px"><b>${bad?'Reconnect your email':'Connect your email'}</b><br><span class="soft">${bad?esc(bad.email)+' needs a new app password.':'Life Hub can find dates and to-dos in it for you.'}</span></p><div class="row"><button class="primary" data-new="settings" data-at="mailSet">${bad?'Fix it':'Connect'}</button>${bad?'':'<button class="soft" data-act="noMail">Not now</button>'}</div>`;
 };
 // One service at a time: where to get the app password, then where to paste it.
 const out=(url,text)=>`<a class="plain linkish" href="${url}" target="_blank" rel="noopener">${text}</a>`;
+const HOW={
+  icloud:out('https://support.apple.com/guide/icloud-iphone/automatically-forward-email-mm6b1a3960/icloud','Show me how'),
+  outlook:out('https://support.microsoft.com/en-us/outlook/turn-on-or-off-automatic-forwarding-in-outlook-com','Show me how'),
+  gmail:out('https://support.google.com/mail/answer/10957','Show me how')};
 const MAIL={
-  gmail:['1. New Gmail','Your new Gmail address',out('https://myaccount.google.com/apppasswords','Open Google app passwords'),'Sign in as the new Gmail. Type any name, tap Create, and copy the 16 letters.<br>If Google says it isn\'t available, <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">turn on 2-Step Verification</a> first, with a phone number or an authenticator app. A passkey alone isn\'t enough.'],
-  forward:['2. Forwarding'],
-  yahoo:['3. Yahoo','Your Yahoo address',out('https://login.yahoo.com/account/security','Open Yahoo security'),'Find the app password option, make one, and copy it.']};
+  icloud:['iCloud',out('https://account.apple.com','Open your Apple Account'),'Sign in, then choose Sign-In and Security, then App-Specific Passwords. Make one named Life Hub and copy it.'],
+  gmail:['Gmail',out('https://myaccount.google.com/apppasswords','Open Google app passwords'),'Type Life Hub as the name, tap Create, and copy the 16 letters.<br>If Google says it isn\'t available, <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">turn on 2-Step Verification</a> first, with a phone number or an authenticator app. A passkey alone isn\'t enough.'],
+  yahoo:['Yahoo',out('https://login.yahoo.com/account/security','Open Yahoo security'),'Find the app password option, make one named Life Hub, and copy it.'],
+  outlook:['Outlook']};
 let mailKind='',mails=null;
 const drawMailAdd=()=>{
   const el=$('mailNew');if(!el||!mails)return;
-  const hub=mails.find(a=>a.provider==='gmail'),has=k=>mails.some(a=>a.provider===k),kind=mailKind||mails.find(a=>a.error==='password'&&MAIL[a.provider])?.provider||(!hub?'gmail':!has('yahoo')?'forward':''),m=MAIL[kind];
-  el.innerHTML=`<div class="chips">${Object.entries(MAIL).map(([k,[n]])=>`<button type="button" data-act="mailKind" data-k="${k}" aria-pressed="${k===kind}">${has(k)?'✓ ':''}${n}</button>`).join('')}</div>`
-    +(kind==='forward'?`<p style="margin:16px 0 10px">Have your other emails forward to the new Gmail. Only new mail comes over.</p>${hub?copyRow('Forward to',hub.email):'<p class="warn">Connect the new Gmail first.</p>'}
-      <ul class="steps ways"><li><b>iCloud</b>${out('https://support.apple.com/guide/icloud-iphone/automatically-forward-email-mm6b1a3960/icloud','Show me how')}</li>
-      <li><b>Outlook</b>${out('https://support.microsoft.com/en-us/outlook/turn-on-or-off-automatic-forwarding-in-outlook-com','Show me how')}</li>
-      <li><b>Old Gmail</b><p class="soft">Do this one on a computer. Google sends a code to the new Gmail to confirm.</p>${out('https://support.google.com/mail/answer/10957','Show me how')}</li></ul>`
-    :m?`${kind==='yahoo'?'<p style="margin-top:16px">Yahoo connects directly, because its forwarding costs extra.</p>':''}<ol class="steps"><li><b>Get an app password</b><p class="soft">It lets Life Hub read your mail without your real password.</p>${m[2]}<p class="soft">${m[3]}</p></li>
-      <li><b>Paste it here</b>${field('mailAddr',m[1],'','type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"')}${field('mailPass','App password','','type="password" autocomplete="off"')}<button type="button" class="primary" data-act="mailAdd">Connect</button></li></ol>`:'');
+  const has=k=>mails.some(a=>a.provider===k),kind=mailKind||mails.find(a=>a.error==='password')?.provider||Object.keys(MAIL).find(k=>!has(k)),m=MAIL[kind];
+  const to=mails.length?mails.map(a=>copyRow('Forward to',a.email)).join(mails.length>1?'<p class="soft" style="margin-bottom:8px">or</p>':''):'<p class="warn" style="margin-bottom:10px">Connect one of the others first, so there is somewhere to forward to.</p>';
+  el.innerHTML=`<p style="margin-bottom:8px"><b>${mails.length?'Connect the next one':'Pick one to start'}</b></p><div class="chips">${Object.entries(MAIL).map(([k,[n]])=>`<button type="button" data-act="mailKind" data-k="${k}" aria-pressed="${k===kind}">${has(k)?'✓ ':''}${n}</button>`).join('')}</div>`
+    +(kind==='outlook'?`<p style="margin:16px 0 10px">Outlook can't connect directly, so have it forward to an email you already connected.</p>${to}${HOW.outlook}`
+    :`<ol class="steps"><li><b>Get an app password</b><p class="soft">It lets Life Hub read your mail without your real password.</p>${m[1]}<p class="soft">${m[2]}</p></li>
+      <li><b>Paste it here</b>${field('mailAddr','Your '+m[0]+' address','','type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"')}${field('mailPass','App password','','type="password" autocomplete="off"')}<button type="button" class="primary" data-act="mailAdd">Connect</button></li></ol>`)
+    +`<details class="help" style="margin-top:14px"><summary>Rather use one new inbox for everything?</summary><p class="soft">Make a new Gmail and connect it under Gmail above. Then forward the others to it. Only new mail comes over. Yahoo still connects directly, because its forwarding costs extra.</p>
+      <ul class="steps ways"><li><b>iCloud</b>${HOW.icloud}</li><li><b>Outlook</b>${HOW.outlook}</li><li><b>Old Gmail, on a computer</b>${HOW.gmail}</li></ul></details>`;
 };
 const copyRow=(label,text)=>`<div class="row between mailrow"><span><small class="soft">${label}</small><br><code>${esc(text)}</code></span><button type="button" class="plain" data-act="copyFeed" data-url="${esc(text)}" aria-label="Copy ${label.toLowerCase()}">Copy</button></div>`;
 const drawWatch=(r,fresh)=>{

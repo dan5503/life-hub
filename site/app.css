@@ -197,3 +197,4 @@ code{font-size:14px;overflow-wrap:anywhere}
 .linkish{display:inline-flex;align-items:center;min-height:46px;padding:0 16px;border-radius:8px;color:var(--ink);text-decoration:none}
 .part .chips [aria-pressed=true]{background:var(--main)}
 .ways{gap:16px}.ways li{padding-left:0;gap:6px}.ways li::before{display:none}
+.part .help>summary{padding:0;min-height:44px;font-size:15px}.part .help>div,.part .help .steps{margin-top:12px}
