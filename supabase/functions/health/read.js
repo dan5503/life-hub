@@ -37,8 +37,9 @@ const METRICS = {
   step_count: ["steps", "sum", 0], active_energy: ["kcal", "sum", 0], apple_exercise_time: ["exerciseMin", "sum", 0],
   resting_heart_rate: ["restingHr", "avg", 0], heart_rate_variability: ["hrv", "avg", 0],
   weight_body_mass: ["weightLb", "last", 1], vo2_max: ["vo2", "last", 1], sleep_analysis: ["sleepHours", "sum", 1],
+  exercise_estimate: ["exerciseEst", "sum", 0], // our own, see exerciseMinutes
 };
-const TOTALS = ["steps", "kcal", "exerciseMin", "sleepHours"];
+const TOTALS = ["steps", "kcal", "exerciseMin", "exerciseEst", "sleepHours"];
 
 const daily = (metrics) => {
   const days = {}, ignored = [];
@@ -129,6 +130,7 @@ const shortcutMetrics = (samples) => {
   }
   const nights = Map.groupBy(rows(samples?.sleep).filter((r) => r.end.date && /^(asleep|core|rem|deep|unspecified)/i.test(r.text)), (r) => r.end.date);
   out.push({ name: "sleep_analysis", data: wholeDays(nights).map(([day, rs]) => ({ date: day + " 12:00", totalSleep: covered(rs) / 60 })) });
+  out.push({ name: "exercise_estimate", data: exerciseMinutes(samples) });
   return out;
 };
 const minuteOf = (w) => Date.parse(`${w.date}T${w.time || "00:00"}Z`) / 6e4;
@@ -144,26 +146,29 @@ const covered = (rs) => {
 /** Shortcuts can't read workouts, but the Watch checks the heart every few seconds during one and only every few
  *  minutes otherwise. A long enough run of busy minutes is a workout. The newest Watches check that often all day,
  *  so on those a minute only counts when the heart is also working well above its usual rate. */
-const BUSY = 3, PAUSE = 5, SHORTEST = 10, WORKING = 30;
-export const findWorkouts = (samples, now = Date.now()) => {
+const BUSY = 3, PAUSE = 5, SHORTEST = 10, WORKING = 30, EASY = 95;
+const mean = (rs) => rs.reduce((n, r) => n + r.n, 0) / rs.length;
+const middle = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+const stretches = (samples) => {
   const beats = rows(samples?.heart_rate).filter((r) => r.n > 20 && r.n < 250);
-  if (!beats.length) return [];
-  const minutes = new Map();
-  for (const r of beats) { const m = minuteOf(r.at); minutes.set(m, [...(minutes.get(m) ?? []), r]); }
+  const minutes = Map.groupBy(beats, (r) => minuteOf(r.at)), rate = (m) => mean(minutes.get(m));
   const all = [...minutes.keys()].sort((a, b) => a - b), blocks = [];
-  const mean = (rs) => rs.reduce((n, r) => n + r.n, 0) / rs.length;
   const busy = all.filter((m) => minutes.get(m).length >= BUSY);
   const allDay = busy.length > 0.3 * (all.at(-1) - all[0] + 1) && busy.length > 240;
-  const usual = all.map((m) => mean(minutes.get(m))).sort((a, b) => a - b)[all.length >> 1];
-  const active = allDay ? busy.filter((m) => mean(minutes.get(m)) >= Math.max(95, usual + WORKING)) : busy;
+  const usual = middle(all.map(rate));
+  const active = allDay ? busy.filter((m) => rate(m) >= Math.max(EASY, usual + WORKING)) : busy;
   for (const m of active) {
     const last = blocks.at(-1);
     if (last && m - last.to <= PAUSE) last.to = m; else blocks.push({ from: m, to: m });
   }
+  return { beats, minutes, all, allDay, blocks: blocks.filter((b) => b.to - b.from + 1 >= SHORTEST) };
+};
+
+export const findWorkouts = (samples, now = Date.now()) => {
+  const { beats, all, blocks } = stretches(samples);
   const km = /km|kilom/i.test(samples?.distance?.unit ?? "") || /\bkm\b/i.test(lines(samples?.distance?.value)[0]);
   const far = rows(samples?.distance).filter((r) => r.n !== null);
-  return blocks.filter((b) => b.to - b.from + 1 >= SHORTEST
-    && b.from - all[0] > PAUSE // may have begun before the first sample sent
+  return blocks.filter((b) => b.from - all[0] > PAUSE // may have begun before the first sample sent
     && all.at(-1) - b.to > PAUSE) // may still be going; the next send has the rest
     .map((b) => {
       const inside = (r) => { const m = minuteOf(r.at); return m >= b.from && m <= b.to; };
@@ -177,6 +182,22 @@ export const findWorkouts = (samples, now = Date.now()) => {
         avgHr: Math.round(mean(hr)), maxHr: Math.round(Math.max(...hr.map((r) => r.n))),
       };
     });
+};
+
+/** Stands in for Apple's Exercise Minutes, which the shortcut can't always read: the minutes of a workout when the
+ *  heart was working well above its resting rate. Exercise outside a workout is read too rarely to count, so the real
+ *  number may be higher, and a day without a workout gets no number instead of a zero. */
+const DAWN = 5 * 60;
+const exerciseMinutes = (samples) => {
+  const { minutes, all, allDay, blocks } = stretches(samples);
+  if (!all.length) return [];
+  // Long workouts would raise the usual rate, so it comes from the quiet minutes when there are any.
+  const quiet = allDay ? all : all.filter((m) => minutes.get(m).length < BUSY);
+  const enough = Math.max(EASY, (quiet.length ? middle(quiet.map((m) => mean(minutes.get(m)))) : 0) + WORKING);
+  const dayOf = (m) => new Date(m * 6e4).toISOString().slice(0, 10), oldest = dayOf(all[0]);
+  const cut = all[0] % 1440 > DAWN; // the oldest day began before these samples do
+  return all.filter((m) => blocks.some((b) => m >= b.from && m <= b.to) && mean(minutes.get(m)) >= enough && !(cut && dayOf(m) === oldest))
+    .map((m) => ({ date: dayOf(m) + " 12:00", qty: 1 }));
 };
 
 const overlap = (a, b, slack = 0) => {

@@ -130,3 +130,26 @@ test('a send with no readings is not called up to date', () => {
   assert.equal(blank({ samples: { steps: { start: '2027-01-04T00:00:00-05:00', value: '10' }, heart_rate: e } }), false);
   assert.equal(blank({ data: {} }), false);
 });
+test('exercise minutes are estimated from workouts, under their own name', () => {
+  // [day, from minute, to minute, readings a minute, rate]; a day also has a resting reading every 5 minutes
+  const send = (first, busy) => {
+    const rs = [], when = m => `2027-01-0${3 + Math.floor(m / 1440)}T${String(Math.floor(m % 1440 / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00-05:00`;
+    for (let m = first; m < 2800; m++) { const b = busy.find(([from, to]) => m >= from && m < to); for (let i = 0; i < (b ? 12 : m % 5 ? 0 : 1); i++) rs.push([when(m), b ? b[2] : 65]); }
+    rs.reverse(); return { samples: { heart_rate: { start: rs.map(r => r[0]).join('\n'), value: rs.map(r => r[1]).join('\n') } } };
+  };
+  const est = (...a) => readDays(send(...a)).days.map(d => [d.date, d.exerciseEst, d.exerciseMin]);
+  assert.deepEqual(est(0, [[600, 645, 130], [2000, 2030, 140]]).sort(), [['2027-01-03', 45, undefined], ['2027-01-04', 30, undefined]]);
+  assert.deepEqual(est(600, [[620, 645, 130], [2000, 2030, 140]]), [['2027-01-04', 30, undefined]]); // the first day is cut short
+  assert.deepEqual(est(1700, [[2000, 2120, 130]]), [['2027-01-04', 120, undefined]]); // reaches back to 4:20 AM, so it counts
+  assert.deepEqual(est(1900, [[2000, 2120, 130]]), []);
+  assert.deepEqual(est(0, [[600, 620, 75], [620, 645, 130]]), [['2027-01-03', 25, undefined]]); // easy minutes don't count
+  assert.deepEqual(est(0, []), []);
+  assert.deepEqual(est(0, [[2780, 2800, 130]]), [['2027-01-04', 20, undefined]]); // still going
+  const day = { date: '2027-01-04', exerciseEst: 20 };
+  assert.equal(plan([], [day], { ...none, health: { '2027-01-04': { exerciseEst: 45 } } }).days[0].exerciseEst, 45);
+});
+test('a Watch that checks all day gets an estimate for the hard part only', () => {
+  const start = [], value = [];
+  for (let m = 0; m < 1440; m++) for (let s = 0; s < 60; s += 10) { start.push(at(m, s)); value.push(m >= 600 && m < 645 ? '125' : '68'); }
+  assert.deepEqual(readDays({ samples: { heart_rate: { start: start.join('\n'), value: value.join('\n') } } }).days, [{ date: '2027-01-04', exerciseEst: 45 }]);
+});

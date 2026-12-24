@@ -534,12 +534,12 @@ for(const ev of['pointermove','pointerdown'])$('lifts').addEventListener(ev,e=>e
 /* ---------- numbers from Apple Health ---------- */
 // sum: a day's total, drawn as bars from zero. The rest are readings, drawn as a line.
 const METRICS={
-  steps:{name:'Steps',sum:true},sleepHours:{name:'Sleep',unit:'hr',digits:1,sum:true},exerciseMin:{name:'Exercise',unit:'min',sum:true},kcal:{name:'Active calories',unit:'cal',sum:true},
+  steps:{name:'Steps',sum:true},sleepHours:{name:'Sleep',unit:'hr',digits:1,sum:true},exerciseMin:{name:'Exercise',unit:'min',sum:true},exerciseEst:{name:'Exercise (estimate)',unit:'min',sum:true,workoutsOnly:true},kcal:{name:'Active calories',unit:'cal',sum:true},
   restingHr:{name:'Resting heart rate',unit:'bpm'},hrv:{name:'Heart rate variability',unit:'ms'},weightLb:{name:'Weight',unit:'lb',digits:1},vo2:{name:'Cardio fitness',unit:'VO2 max',digits:1}};
 let metricShown='';
 const drawHealth=()=>{
   const el=$('health');if(!ready.health)return;
-  const has=k=>data.health.filter(d=>Number.isFinite(d[k])&&d.id<=today()).sort((a,b)=>a.id<b.id?-1:1),keys=Object.keys(METRICS).filter(k=>has(k).length);
+  const has=k=>data.health.filter(d=>Number.isFinite(d[k])&&d.id<=today()).sort((a,b)=>a.id<b.id?-1:1),keys=Object.keys(METRICS).filter(k=>has(k).length&&!(k==='exerciseEst'&&has('exerciseMin').length));
   if(!keys.length){el.innerHTML='<h2>Health</h2><div class="card row between"><p style="flex:1 1 220px"><b>Nothing from your Apple Watch yet</b><br><span class="soft">Workouts, steps, sleep and heart rate will show here once your iPhone is connected.</span></p><button class="primary" data-new="settings" data-at="watchSet">Open the settings</button></div>';return}
   if(!keys.includes(metricShown))metricShown=keys[0];
   const say=(k,v)=>v.toLocaleString('en-US',{maximumFractionDigits:METRICS[k].digits||0}),unit=k=>METRICS[k].unit?' '+METRICS[k].unit:'';
@@ -560,9 +560,9 @@ const drawHealth=()=>{
       $('healthTip').textContent=line(d);$('healthPick').setAttribute('d',`M${X(d)} 12V120`);$('healthPick').setAttribute('visibility','visible');
     };
   }
-  const week=k=>{const r=has(k).filter(d=>d.id<today()&&d.id>=shift(today(),-7));return r.length>2?'7-day average '+say(k,r.reduce((s,d)=>s+d[k],0)/r.length):''};
+  const week=k=>{if(METRICS[k].workoutsOnly)return'From workouts';const r=has(k).filter(d=>d.id<today()&&d.id>=shift(today(),-7));return r.length>2?'7-day average '+say(k,r.reduce((s,d)=>s+d[k],0)/r.length):''};
   el.innerHTML=`<h2>Health</h2><div id="stats">${keys.map(k=>{const d=has(k).at(-1);return`<button class="tile" data-act="metric" data-k="${k}" aria-pressed="${k===metricShown}">${METRICS[k].name}<b>${say(k,d[k])}${METRICS[k].unit?` <small>${METRICS[k].unit}</small>`:''}</b>${[d.id===today()?'':fmtDay(d.id),week(k)].filter(Boolean).join('<br>')||'Today'}</button>`}).join('')}</div>
-    <div class="card" style="margin-top:12px"><p><b>${esc(m.name)}, last 30 days</b></p>${chart}${rows.length?`<details style="margin-top:8px"><summary>Every day</summary><ul style="margin:0;padding-left:18px">${[...rows].reverse().map(d=>`<li>${esc(line(d))}</li>`).join('')}</ul></details>`:''}</div>`;
+    <div class="card" style="margin-top:12px"><p><b>${esc(m.name)}, last 30 days</b></p>${m.workoutsOnly?'<p class="soft">Worked out from your heart rate during workouts. Days without one are left blank.</p>':''}${chart}${rows.length?`<details style="margin-top:8px"><summary>Every day</summary><ul style="margin:0;padding-left:18px">${[...rows].reverse().map(d=>`<li>${esc(line(d))}</li>`).join('')}</ul></details>`:''}</div>`;
 };
 for(const ev of['pointermove','pointerdown'])$('health').addEventListener(ev,e=>e.target.closest('#healthChart')&&drawHealth.at(e));
 
