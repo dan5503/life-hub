@@ -798,15 +798,26 @@ const drawMailAdd=()=>{
 };
 const copyRow=(label,text)=>`<div class="row between mailrow"><span><small class="soft">${label}</small><br><code>${esc(text)}</code></span><button type="button" class="plain" data-act="copyFeed" data-url="${esc(text)}" aria-label="Copy ${label.toLowerCase()}">Copy</button></div>`;
 const cameIn=at=>at?'last came in '+esc(new Date(at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):'nothing yet';
+const SHORTCUT=''; // address of the signed shortcut file. While this is empty, Settings shows the build-it-yourself steps.
 const drawWatch=(r,fresh)=>{
+  if(SHORTCUT)drawShortcut(r,fresh);
   const el=$('watchOut');if(!el)return;
-  if(!r){el.innerHTML='<p class="soft">Couldn\'t check this. Close Settings and open it again.</p>';return}
+  if(!r){($('quickOut')||el).innerHTML='<p class="soft">Couldn\'t check this. Close Settings and open it again.</p>';return}
   el.innerHTML=(fresh?`<p style="margin-bottom:12px"><b>Copy what you need now.</b> These are shown only this once. Keep them to yourself, because they let a phone add things here.</p>
       <p style="margin-bottom:4px"><b>For Reminders and Notes</b></p>${copyRow('Reminders and Notes address',HUB_URL+'/functions/v1/phone?key='+fresh.key)}
       <p style="margin:16px 0 4px"><b>For Apple Watch</b></p>${copyRow('Address',fresh.url)}${copyRow('Header name',fresh.header)}${copyRow('Key',fresh.key)}`
       :r.on?`<p>Reminders and Notes: ${cameIn(r.phone_at)}</p><p style="margin-bottom:10px">Apple Watch: ${cameIn(r.last_at)}</p>`:'<p style="margin-bottom:10px">Tap Connect on your iPhone, then follow the steps below for what you want to bring in.</p>')
     +`<div class="row"><button type="button" class="${r.on?'plain':'primary'}" data-act="watchKey" ${r.on?'data-on="1"':''}>${r.on?'Make a new key':'Connect'}</button>${r.on?'<button type="button" class="plain" data-act="watchOff">Turn off</button>':''}</div>`
     +(r.on?'<p class="soft" style="margin-top:10px">A new key stops the old one, so paste the new one in both places.</p>':'');
+};
+// The short way: make a key, copy it, open the shortcut, paste once. Opening is its own tap, because iPhones block a page that opens something after waiting.
+const drawShortcut=(r,fresh)=>{
+  const el=$('quickOut');if(!el||!r)return;
+  el.innerHTML=(r.on&&!fresh?`<p>Reminders and Notes: ${cameIn(r.phone_at)}</p><p>Apple Watch: ${cameIn(r.last_at)}</p>`:'')+`<ol class="steps">
+    <li><b>Add the shortcut</b>${fresh?`<p>${fresh.copied?'Your key is copied.':'Copy your key first.'} Open the shortcut, tap Add, and paste the key when it asks.</p><a class="primary linkish" style="color:var(--onmain)" href="${SHORTCUT}" target="_blank" rel="noopener">Open the shortcut</a>${copyRow('Your key, shown only this once',fresh.key)}`
+      :`<p class="soft">Do this on your iPhone. It copies a key, and the shortcut asks for it once.</p><button type="button" class="${r.on?'plain':'primary'}" data-act="shortcut" ${r.on?'data-on="1"':''}>${r.on?'Add it again':'Add the shortcut'}</button>`}</li>
+    <li><b>Run it once</b><p class="soft">Allow what it asks.</p><a class="plain linkish" href="shortcuts://run-shortcut?name=Send%20to%20Life%20Hub">Run it</a></li>
+    <li><b>Have it run every day</b><p class="soft">In the shortcut's Automation settings, choose Time of Day and let it run without asking.</p></li></ol>`;
 };
 const PHONE_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Reminders and Notes</summary><p class="soft">You build a small shortcut once, on your iPhone. It only sends to Life Hub and changes nothing on your phone.</p><ol class="steps">
   <li><b>Find your reminders</b><p class="soft">In the Shortcuts app, tap + and add Find Reminders. Tap Add Filter and set Is Completed to No.</p></li>
@@ -836,7 +847,7 @@ SHEETS.settings={title:'Settings',html:()=>{
     ${cals.map((c,i)=>`<div class="row between"><span>${esc(c.name)}</span><button type="button" class="plain" data-act="calDrop" data-i="${i}">Remove</button></div>`).join('')}
     ${field('calName','Name','','placeholder="Family" autocomplete="off"')}<div style="height:10px"></div>${field('calUrl','Calendar address','','inputmode="url" autocomplete="off" autocapitalize="off"')}<div class="row" style="margin-top:10px"><button type="button" class="plain" data-act="calAdd">Add this calendar</button></div>
     <p style="margin-top:20px"><b>See the hub in your calendar</b></p><p class="soft" style="margin:4px 0 10px">Names and times only. Keep the link to yourself.</p><div class="row"><button type="button" class="plain" data-act="feed">Get the calendar link</button></div><div id="feedOut" class="soft"></div>`)
-  +part('watchSet','Connect my iPhone','Reminders, Notes and Apple Watch',`<div id="watchOut"><p class="soft">Loading…</p></div>${PHONE_STEPS}${WATCH_STEPS}`)
+  +part('watchSet','Connect my iPhone','Reminders, Notes and Apple Watch',SHORTCUT?`<div id="quickOut"><p class="soft">Loading…</p></div><details class="help" style="margin-top:14px"><summary>If that doesn't work</summary><p class="soft" style="margin-bottom:12px">Set it up by hand instead.</p><div id="watchOut"></div>${PHONE_STEPS}${WATCH_STEPS}</details>`:`<div id="watchOut"><p class="soft">Loading…</p></div>${PHONE_STEPS}${WATCH_STEPS}`)
   +part('moveSet','Bring things over','From the first hub',`<p class="soft" style="margin-bottom:10px">Choose the file you saved there. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden>`)
   +part('meSet','Account',esc(me?.email),`<p style="margin-bottom:10px"><b>Change password</b></p><input type="email" autocomplete="username" value="${esc(me?.email)}" hidden>${field('pwOld','Current password','','type="password" autocomplete="current-password"')}<div style="height:10px"></div>${field('pwNew','New password, at least 10 characters','','type="password" autocomplete="new-password"')}${SHOW}<div class="row" style="margin-top:4px"><button type="button" class="primary" data-act="pwSave">Change password</button></div>
     <p class="soft" style="margin:10px 0 20px">Your other devices may ask you to sign in again.</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div>`)}};
@@ -860,6 +871,14 @@ const ACTS={
   watchKey:async b=>{
     if(b.dataset.on&&!sure(b,'Tap again. Both stop until you paste the new one'))return;
     const r=await callHealth('key');if($('watchOut'))drawWatch({on:true,last_at:null},r);
+  },
+  shortcut:async b=>{
+    if(b.dataset.on&&!sure(b,'Tap again. This replaces your key'))return;
+    const made=callHealth('key');let copied=false;
+    // Safari only lets a page copy during the tap itself, so it is handed the key as a promise.
+    const copy=navigator.clipboard?.write&&window.ClipboardItem?navigator.clipboard.write([new ClipboardItem({'text/plain':made.then(r=>new Blob([r.key],{type:'text/plain'}))})]).then(()=>{copied=true},()=>{}):Promise.resolve();
+    const r=await made;await copy;
+    drawWatch({on:true,last_at:null},{...r,copied});
   },
   watchOff:async b=>{if(!sure(b,'Tap again to turn off'))return;await callHealth('off');drawWatch({on:false});toast('Off. What already came in stays.')},
   rough:roughStart,roughNext,roughEnd,
