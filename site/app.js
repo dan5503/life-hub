@@ -834,7 +834,7 @@ const drawShortcut=(r,fresh)=>{
     <li><b>Add the shortcut</b>${fresh?`<p>${fresh.copied?'Your key is copied.':'Copy your key first.'} Open the shortcut, tap Add, and paste the key when it asks.</p><a class="primary linkish" style="color:var(--onmain)" href="${inSafari(SHORTCUT)}" target="_blank" rel="noopener">Open the shortcut</a><p class="soft">If Safari downloads it, tap the arrow in Safari's toolbar, then Downloads, then Send to Life Hub.</p>${navigator.standalone===true?`<p class="soft">Nothing opened? <a href="${SHORTCUT}" target="_blank" rel="noopener">Try this link</a>, then tap the compass to open it in Safari.</p>`:''}${copyRow('Your key, shown only this once',fresh.key)}`
       :`<p class="soft">Do this on your iPhone. It copies a key, and the shortcut asks for it once.</p><button type="button" class="${r.on?'plain':'primary'}" data-act="shortcut" ${r.on?'data-on="1"':''}>${r.on?'Add it again':'Add the shortcut'}</button>`}</li>
     <li><b>Run it once</b><p class="soft">Allow what it asks.</p>${RUN}</li>
-    <li><b>Have it run every day</b><p class="soft">In the shortcut's Automation settings, choose Time of Day and let it run without asking.</p></li></ol>`;
+    <li><b>Have it run every day</b><p class="soft">In the shortcut's Automation settings, choose Time of Day, pick a time you're usually on your phone, and let it run without asking. Health numbers can't be read while it's locked.</p></li></ol>`;
 };
 const RUN='<a class="plain linkish" href="shortcuts://run-shortcut?name=Send%20to%20Life%20Hub">Run it</a>';
 const drawPhoneCals=()=>{
