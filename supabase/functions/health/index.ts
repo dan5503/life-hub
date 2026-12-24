@@ -1,6 +1,6 @@
 // Takes Apple Watch workouts and daily health numbers from the owner's phone. It only receives; it never hands health data out.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { plan, readDays, readWorkouts } from "./read.js";
+import { findWorkouts, plan, readDays, readWorkouts } from "./read.js";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -10,8 +10,9 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const reply = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+// The iPhone shortcut shows message to its owner, so errors carry one too.
+const reply = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body.error ? { ...body, message: body.error } : body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const rpc = async (name: string, args = {}) => {
   const { data, error } = await db.rpc(name, args);
   if (error) throw new Error(name + ": " + error.message);
@@ -27,15 +28,15 @@ const receive = async (req: Request, key: string) => {
   if (text.length > MAX_BYTES) return reply({ error: "Too much at once. Turn off route data and workout metrics, or send fewer days." }, 413);
   let body;
   try { body = JSON.parse(text); } catch { return reply({ error: "Set the export format to JSON." }, 400); }
-  if (!body?.data) return reply({ error: "Nothing to read. Set the export format to JSON." }, 400);
+  if (!body?.data && !body?.samples) return reply({ error: "Nothing to read. Set the export format to JSON." }, 400);
 
-  const workouts = readWorkouts(body), { days, ignored } = readDays(body);
+  const workouts = [...readWorkouts(body), ...findWorkouts(body.samples)], { days, ignored } = readDays(body);
   const dates = [...new Set([...workouts, ...days].map((x) => x.date))];
   const have = await rpc("health_have", { owner, ids: workouts.map((w) => w.id), days: dates });
   const p = plan(workouts, days, have);
   await rpc("health_save", { owner, ...p });
   if (ignored.length) console.log("not used:", ignored.join(", ")); // names only, never values
-  return reply({ ok: true, workouts: p.added.length, matched: p.joined.length, days: p.days.length });
+  return reply({ ok: true, workouts: p.added.length, matched: p.joined.length, days: p.days.length, message: "Life Hub is up to date" });
 };
 
 Deno.serve(async (req) => {
