@@ -849,7 +849,7 @@ const RUN='<a class="plain linkish" href="shortcuts://run-shortcut?name=Send%20t
 const drawPhoneCals=()=>{
   const el=$('calPick');if(!el)return;
   const all=phoneCals();el.hidden=!all.length;if(!all.length)return;
-  el.innerHTML=`<p style="margin-top:22px"><b>Which iPhone calendars should show here?</b></p><p class="soft" style="margin:4px 0 6px">All of them are on, to match your Calendar app. Turn off any you don't want here, and its events stay on your phone.</p>
+  el.innerHTML=`<p style="margin-top:22px"><b>Which iPhone calendars should show here?</b></p><p class="soft" style="margin:4px 0 6px">They all start on, to match your Calendar app. Turn off any you don't want here, and its events stay on your phone.</p>
     ${all.map(c=>`<label class="opt"><input type="checkbox" class="box" data-cal="${esc(c.name)}" ${c.on?'checked':''}><span>${esc(c.name)}</span></label>`).join('')}
     ${all.some(c=>c.on&&!c.was)?`<p class="soft" style="margin:8px 0">Events from a calendar you just turned on come in the next time the shortcut runs.</p>${RUN}`:''}`;
 };
