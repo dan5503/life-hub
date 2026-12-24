@@ -20,35 +20,39 @@ const rpc = async (name: string, args = {}) => {
 const MAX_BYTES = 4_000_000;
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-// Shortcuts shows whatever comes back, so answers to the phone are one plain sentence in `message`.
+// The shortcut shows whatever comes back, so the phone is answered with one plain sentence.
+const say = (words: string, status = 200) => new Response(words, { status, headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8" } });
+
 const receive = async (req: Request, key: string) => {
   const owner = await rpc("health_user", { key });
-  if (!owner) return reply({ message: "Life Hub didn't accept the key. Make a new one in Settings, then paste it into this shortcut." }, 401);
+  if (!owner) return say("Life Hub didn't accept this address. Copy a new one from Settings and paste it into the shortcut.", 401);
   const body = await req.text();
-  if (body.length > MAX_BYTES) return reply({ message: "That was too much at once. Move some notes out of the Life Hub folder and try again." }, 413);
-  let b;
-  try { b = JSON.parse(body); } catch { return reply({ message: "Life Hub couldn't read that." }, 400); }
-  if (typeof b?.reminders !== "string" && typeof b?.notes !== "string") return reply({ message: "Nothing arrived from Reminders or Notes." }, 400);
+  if (body.length > MAX_BYTES) return say("That was too much at once. Send fewer notes.", 413);
+  let text;
+  try { text = JSON.parse(body)?.text; } catch { /* handled below */ }
+  if (typeof text !== "string") return say("Life Hub got nothing. Check that Request Body is JSON, with one Text field named text.", 400);
 
+  const reminders = readReminders(text), notes = readNotes(text);
+  if (!reminders.length && !notes.length) {
+    return say(text.trim() ? "Life Hub couldn't read that. Check the labels: Reminder, Due and Made, or Note, Made and Text." : "Nothing to send.", text.trim() ? 400 : 200);
+  }
   const { seen, today } = await rpc("phone_seen", { owner }), said = [];
-  if (typeof b.reminders === "string") {
-    const rows = readReminders(b.reminders);
-    await rpc("phone_save", { owner, which: "items", ...planReminders(rows, seen.items ?? {}, today) });
-    said.push(count(rows.filter((r) => !r.done).length, "reminder"));
+  if (reminders.length) {
+    await rpc("phone_save", { owner, which: "items", ...planReminders(reminders, seen.items ?? {}, today) });
+    said.push(count(reminders.length, "open reminder"));
   }
-  if (typeof b.notes === "string") {
-    const rows = readNotes(b.notes);
-    await rpc("phone_save", { owner, which: "notes", ...planNotes(rows, seen.notes ?? {}) });
-    said.push(count(rows.length, "note"));
+  if (notes.length) {
+    await rpc("phone_save", { owner, which: "notes", ...planNotes(notes, seen.notes ?? {}) });
+    said.push(count(notes.length, "note"));
   }
-  return reply({ message: `Life Hub is up to date: ${said.join(" and ")}.` });
+  return say(`Life Hub is up to date: ${said.join(" and ")}.`);
 };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method !== "POST") return reply({ error: "Not found" }, 404);
   try {
-    const key = req.headers.get("x-key");
+    const key = new URL(req.url).searchParams.get("key"); // in the address, so there is one thing to paste
     if (key) return await receive(req, key.trim());
 
     const { data } = await db.auth.getUser((req.headers.get("authorization") ?? "").replace(/^Bearer /i, ""));
@@ -58,6 +62,6 @@ Deno.serve(async (req) => {
     return reply({ error: "Not found" }, 404);
   } catch (e) {
     console.error((e as Error).message);
-    return reply({ error: "Something went wrong. Try again.", message: "Something went wrong at Life Hub. It will try again next time." }, 500);
+    return reply({ error: "Something went wrong. Try again." }, 500);
   }
 });

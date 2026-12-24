@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FIELD, RECORD, planNotes, planReminders, readNotes, readReminders, readWhen } from '../supabase/functions/phone/read.js';
+import { planNotes, planReminders, readNotes, readReminders, readWhen } from '../supabase/functions/phone/read.js';
 
-const send = rows => rows.map(r => r.join(FIELD) + RECORD).join('\n');
-const milk = ['Buy milk', '2026-12-28T17:30:00-05:00', 'Home', '', '2026-12-01T09:00:01-05:00', 'No'];
-const dues = ['Pay dues', '2026-12-31T00:00:00-05:00', 'Home', 'Ask for\na receipt', '2026-12-02T09:00:01-05:00', 'No'];
+const send = rows => rows.map(([title, due, made]) => `Reminder: ${title}\nDue: ${due}\nMade: ${made}`).join('\n');
+const milk = ['Buy milk', 'Dec 28, 2026 at 5:30\u202fPM', 'Dec 1, 2026 at 9:00 AM'];
+const dues = ['Pay dues', 'Dec 31, 2026 at 12:00 AM', 'Dec 1, 2026 at 9:00 AM'];
 const seenAfter = (p, seen = {}) => ({ ...seen, ...Object.fromEntries(p.marks.map(({ id, ...m }) => [id, m])) });
 
 test('dates keep the time on the phone, whatever the style', () => {
@@ -14,15 +14,13 @@ test('dates keep the time on the phone, whatever the style', () => {
   assert.deepEqual(readWhen('2026-12-31T00:00:00-05:00'), { date: '2026-12-31', time: '' });
   for (const no of ['', undefined, 'soon', '2026-02-31T10:00:00Z']) assert.deepEqual(readWhen(no), { date: '', time: '' });
 });
-test('reminders are read, with several lines of notes, and a cut-off one is dropped', () => {
-  const r = readReminders(send([milk, dues]) + '\nCut off' + FIELD + '2026');
-  assert.equal(r.length, 2);
-  assert.deepEqual([r[0].title, r[0].date, r[0].time, r[0].list], ['Buy milk', '2026-12-28', '17:30', 'Home']);
-  assert.equal(r[1].note, 'Ask for\na receipt');
-});
-test('things made in the same second stay separate', () => {
-  const same = [milk, ['Buy eggs', ...milk.slice(1)]];
-  assert.equal(new Set(readReminders(send(same)).map(r => r.id)).size, 2);
+test('reminders are read, with or without a date, even made in the same minute', () => {
+  const r = readReminders(send([milk, dues, ['No date', '', milk[2]]]));
+  assert.deepEqual(r.map(x => [x.title, x.date, x.time]), [['Buy milk', '2026-12-28', '17:30'], ['Pay dues', '2026-12-31', ''], ['No date', '', '']]);
+  assert.equal(new Set(r.map(x => x.id)).size, 3);
+  assert.equal(readReminders('reminder:Buy milk\r\n due: \r\nmade:today')[0].title, 'Buy milk');
+  assert.equal(readReminders('Reminder: Two\nlines\nDue: \nMade: x')[0].title, 'Two\nlines');
+  for (const no of ['', undefined, 'hello', 'Reminder: \nDue: \nMade: ']) assert.equal(readReminders(no).length, 0);
 });
 test('new reminders become tasks that do not alert twice; sending again changes nothing', () => {
   const rows = readReminders(send([milk, dues])), p = planReminders(rows, {}, '2026-12-23');
@@ -32,7 +30,7 @@ test('new reminders become tasks that do not alert twice; sending again changes 
 });
 test('a change on the phone updates the task, a new day reopens it', () => {
   const p = planReminders(readReminders(send([milk])), {}, '2026-12-23');
-  const later = readReminders(send([[milk[0], '2027-01-04T17:30:00-05:00', ...milk.slice(2)]]));
+  const later = readReminders(send([[milk[0], 'Jan 4, 2027 at 5:30 PM', milk[2]]]));
   const q = planReminders(later, seenAfter(p), '2026-12-23');
   assert.equal(q.add.length, 0);
   assert.equal(q.patch[0].id, p.add[0].id);
@@ -40,24 +38,23 @@ test('a change on the phone updates the task, a new day reopens it', () => {
 });
 test('finished on the phone means done here, and undone there reopens it', () => {
   const p = planReminders(readReminders(send([milk, dues])), {}, '2026-12-23'), seen = seenAfter(p);
-  for (const text of [send([milk]), send([milk, [...dues.slice(0, 5), 'Yes']])]) {
+  { const text = send([milk]);
     const q = planReminders(readReminders(text), seen, '2026-12-24');
     assert.deepEqual(q.patch, [{ id: p.add[1].id, data: { done: true, doneOn: '2026-12-24' } }]);
     assert.equal(planReminders(readReminders(text), seenAfter(q, seen), '2026-12-25').patch.length, 0);
     assert.equal(planReminders(readReminders(send([milk, dues])), seenAfter(q, seen), '2026-12-25').patch[0].data.done, false);
   }
 });
-test('an empty answer after a long list does not finish everything', () => {
-  const many = [...Array(5)].map((_, i) => ['Thing ' + i, '', 'Home', '', '2026-12-01T09:00:0' + i, 'No']);
-  const seen = seenAfter(planReminders(readReminders(send(many)), {}, '2026-12-23'));
+test('an empty answer does not finish everything', () => {
+  const seen = seenAfter(planReminders(readReminders(send([milk])), {}, '2026-12-23'));
   assert.equal(planReminders([], seen, '2026-12-23').patch.length, 0);
 });
 test('notes arrive once, update when changed, and are never removed', () => {
-  const row = ['Gate code', 'Life Hub', 'Gate code\nIt is on the card', '2026-12-01T09:00:01-05:00'];
-  const p = planNotes(readNotes(send([row])), {});
-  assert.deepEqual([p.add[0].data.title, p.add[0].data.body], ['Gate code', 'It is on the card']);
-  const seen = seenAfter(p);
-  assert.equal(planNotes(readNotes(send([row])), seen).marks.length, 0);
-  assert.equal(planNotes(readNotes(send([[row[0], row[1], 'Gate code\nNew card', row[3]]])), seen).patch[0].data.body, 'New card');
+  const note = (body, made = 'Dec 1, 2026 at 9:00 AM') => `Note: Gate code\nMade: ${made}\nText: Gate code\n${body}`;
+  const p = planNotes(readNotes(note('Reminder: call\nNote: it is on the card') + '\n' + note('Other', 'Dec 2, 2026 at 9:00 AM')), {});
+  assert.deepEqual(p.add.map(x => [x.data.title, x.data.body]), [['Gate code', 'Reminder: call\nNote: it is on the card'], ['Gate code', 'Other']]);
+  const seen = seenAfter(planNotes(readNotes(note('Old')), {}));
+  assert.equal(planNotes(readNotes(note('Old')), seen).marks.length, 0);
+  assert.equal(planNotes(readNotes(note('New card')), seen).patch[0].data.body, 'New card');
   assert.equal(planNotes([], seen).patch.length, 0);
 });
