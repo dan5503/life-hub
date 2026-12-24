@@ -386,7 +386,7 @@ const finish=async id=>{
   else if(x.repeat&&x.date)next={...old,date:nextDate(x.date,x.repeat)};
   else next={...old,done:true,doneOn:today()};
   if(x.session&&!x.done&&x.date)next.doneDay=x.date; // the takeaway nudge still comes after an early tick
-  try{await put('items',id,next);if(!x.done)toast(x.repeat&&x.date?'Done. Next one: '+fmtDay(next.date):'Done',()=>put('items',id,old))}catch{failed()}
+  try{await put('items',id,next);if(!x.done)toast(x.repeat&&x.date?'Done. Next one: '+fmtDay(next.date):x.source==='iphone'?'Done. Reminders gets it the next time the shortcut runs':'Done',()=>put('items',id,old))}catch{failed()}
 };
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;

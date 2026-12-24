@@ -40,9 +40,9 @@ const receive = async (req: Request, key: string) => {
   if (EXTRAS.includes(body.kind) || JOBS.includes(body.kind)) await rpc("health_got", { owner, which: body.kind });
   // The shortcut says more: "all" since version 5, and shows its own note once everything is in.
   const all = body.more === "all";
-  // Run again soon after, such as to pass on a ticked reminder, it skips the slow part.
+  // Run again soon after, such as to pass on a ticked reminder, it skips the slow part. Weight is one quick reading.
   const since = all ? await rpc("health_since", { owner, which: "beats" }) : null, soon = since !== null && since < 1;
-  const next = soon ? [] : body.more ? await rpc("health_next", { owner, kinds: all ? JOBS : EXTRAS }) : undefined;
+  const next = body.more ? await rpc("health_next", { owner, kinds: soon ? ["weight"] : all ? JOBS : EXTRAS }) : undefined;
   const todo = { next, ...(all ? howMany(since) : {}) };
   // How many lines came in each group, never what they say, to tell a phone that sent nothing from one we can't read.
   const count = (x: unknown) => x ? String(x).split("\n").length : 0;
