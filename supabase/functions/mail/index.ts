@@ -52,13 +52,23 @@ const sync = async () => {
   try {
     client = await open(a.email, a.pass, a.provider);
     // The spam folder is read too, because forwarded mail often lands there. Its rows are marked "spam:".
-    const junk = (await client.list()).find((f: { specialUse?: string }) => f.specialUse === "\\Junk")?.path;
+    const junk = (await client.list()).find((f: { specialUse?: string; path: string }) => f.specialUse === "\\Junk" || /^(junk|spam|bulk)( mail)?$/i.test(f.path))?.path;
     const days = a.ok_at && !a.backlog ? Math.min(LOOK_BACK, Math.ceil((Date.now() - Date.parse(a.ok_at)) / 864e5) + 2) : LOOK_BACK;
     let room = BATCH, left = 0, saved = 0;
+    const seen: unknown[][] = []; // per folder: messages in it, recent ones, fetched ones, day of the newest
     for (const [folder, mark] of [["INBOX", ""], ...(junk ? [[junk, "spam:"]] : [])]) {
       const box = await client.mailboxOpen(folder, { readOnly: true });
       const validity = mark + box.uidValidity;
-      const found = (await client.search({ since: new Date(Date.now() - days * 864e5) }, { uid: true })) || [];
+      // Dates are read from the messages themselves, because search answers differ between services.
+      const since = Date.now() - days * 864e5, found: number[] = [];
+      let newest = 0;
+      if (box.exists) {
+        for await (const m of client.fetch(`${Math.max(1, box.exists - (days < LOOK_BACK ? 500 : 5000) + 1)}:*`, { uid: true, internalDate: true })) {
+          const at = +new Date(m.internalDate ?? 0);
+          newest = Math.max(newest, at);
+          if (at >= since) found.push(m.uid);
+        }
+      }
       const known = new Set<number>(await rpc("mail_known", { account: a.id, validity }));
       const fresh = found.filter((u: number) => !known.has(u)).sort((x: number, y: number) => y - x); // newest first
       const batch = fresh.slice(0, room), rows = [];
@@ -68,9 +78,10 @@ const sync = async () => {
         }
       }
       room -= batch.length; left += fresh.length - batch.length; saved += rows.length;
+      seen.push([box.exists, found.length, rows.length, newest && new Date(newest).toISOString().slice(0, 10)]);
       await rpc("mail_save", { account: a.id, validity, rows, left_over: left });
     }
-    return { saved, left };
+    return { saved, left, seen };
   } catch (e) {
     const why = reason(e);
     console.warn("mail sync failed:", a.provider, why, (e as { code?: string }).code ?? (e as Error).name);
