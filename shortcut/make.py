@@ -22,7 +22,9 @@ loop = s.repeat_each(ref(found, 'Reminders'))
 s.action('is.workflow.actions.gettext', WFTextActionText=text('Reminder: ', item('Title'), '\nDue: ', item('Due Date'), '\nMade: ', item('Creation Date')))
 reminders = s.end_repeat_each(loop)
 
-notes = s.action('is.workflow.actions.filter.notes')
+# The iPhone's names for Notes. shortcutkit fills in the action's own name, which iPhones show as "Unknown Action".
+notes = s.action('is.workflow.actions.filter.notes', AppIntentDescriptor={'TeamIdentifier': '0000000000', 'BundleIdentifier': 'com.apple.mobilenotes',
+    'Name': 'Notes', 'AppIntentIdentifier': 'NoteEntity', 'ActionRequiresAppInstallation': True})
 loop = s.repeat_each(ref(notes, 'Note'))
 folder = s.action('is.workflow.actions.gettext', WFTextActionText=text(item('Folder')))
 only = s.if_(ref(folder, 'Text'), 'contains', 'Life Hub')  # other notes never leave the phone
