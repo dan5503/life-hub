@@ -81,8 +81,8 @@ def group(of, source=False):
 got = send({'more': 'yes', 'samples': {
     'steps': group(find('Steps', 8, None, by_day=True)),
     'active_energy': group(find('Active Calories', 8, None, by_day=True)),
-    'heart_rate': group(find('Heart Rate', YEARS, 1000)),
-    'distance': group(find('Walking + Running Distance', YEARS, 300), source=True),
+    'heart_rate': group(find('Heart Rate', YEARS, 1500)),
+    'distance': group(find('Walking + Running Distance', YEARS, 500), source=True),
 }})
 said = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='message')
 s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(said)))
