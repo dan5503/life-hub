@@ -99,7 +99,13 @@ $('quick').onsubmit=async e=>{
 
 /* ---------- events from your own calendars, read only ---------- */
 let cal=[],calAt=0;
-const withCal=()=>cal.length?[...data.items,...cal]:data.items;
+// iPhone calendars arrive with the shortcut. A choice made here beats what the server last used, so turning one off hides it at once.
+const phoneCals=()=>{const pick=find('settings','calendarChoice')?.on||{};return(find('settings','phoneCalendar')?.calendars||[]).map(c=>({name:c.name,was:!!c.on,on:Object.hasOwn(pick,c.name)?!!pick[c.name]:!!c.on}))};
+const phoneEvents=()=>{
+  const key=e=>[String(e.title).trim().toLowerCase(),e.date,e.time||''].join('|'),have=new Set(cal.map(key)),on=new Set(phoneCals().filter(c=>c.on).map(c=>c.name));
+  return(find('settings','phoneCalendar')?.events||[]).filter(e=>on.has(e.from)&&!have.has(key(e))).map(e=>({kind:'event',cal:e.from,title:e.title,date:e.date,time:e.time,note:e.place}));
+};
+const withCal=()=>[...data.items,...cal,...phoneEvents()];
 const loadCal=async(force)=>{
   if(!ready.settings||(!force&&Date.now()-calAt<15*6e4))return[];
   calAt=Date.now();
@@ -239,7 +245,7 @@ const drawCare=()=>{
   $('care').hidden=!careOpen;
   $('care').innerHTML=careOpen?`<div class="row" style="margin-top:12px"><button class="primary" data-new="care">New session note</button>${data.care.length?'<button class="plain" id="careCopy">Save a copy</button>':''}</div><div class="cards">`+[...data.care].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>noteCard('care',{id:x.id,body:[x.body,x.takeaway&&'Taking away: '+x.takeaway,x.next&&'Next time: '+x.next].filter(Boolean).join('\n')},fmtDay(x.date),'')).join('')+'</div>':'';
 };
-const DRAW={health:()=>drawHealth(),settings:()=>{loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawMove();drawTiles();drawTraining();drawRoutine();drawBack()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:()=>{drawDay();drawBack();drawToday()}};
+const DRAW={health:()=>drawHealth(),settings:()=>{drawToday();drawPlan();drawPhoneCals();loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawMove();drawTiles();drawTraining();drawRoutine();drawBack()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:()=>{drawDay();drawBack();drawToday()}};
 const render=name=>DRAW[name]();
 const renderAll=()=>NAMES.forEach(n=>n==='settings'||render(n));
 
@@ -761,7 +767,7 @@ const sure=(b,ask)=>{
   return false;
 };
 const openSettings=part=>{
-  mailKind='';openSheet('settings');$('sheet').scrollTop=0;if(part)$(part).open=true;$('save').hidden=true;$('cancel').textContent='Close';
+  mailKind='';openSheet('settings');drawPhoneCals();$('sheet').scrollTop=0;if(part)$(part).open=true;$('save').hidden=true;$('cancel').textContent='Close';
   Promise.all([callHealth('status'),callPhone('status')]).then(([h,p])=>drawWatch({...h,phone_at:p.last_at}),()=>drawWatch(null));
   callMail('list').then(r=>drawMail(r.accounts),()=>drawMail(null));
 };
@@ -825,9 +831,22 @@ const drawShortcut=(r,fresh)=>{
   el.innerHTML=(r.on&&!fresh?`<p>Reminders and Notes: ${cameIn(r.phone_at)}</p><p>Apple Watch: ${cameIn(r.last_at)}</p>`:'')+`<ol class="steps">
     <li><b>Add the shortcut</b>${fresh?`<p>${fresh.copied?'Your key is copied.':'Copy your key first.'} Open the shortcut, tap Add, and paste the key when it asks.</p><a class="primary linkish" style="color:var(--onmain)" href="${SHORTCUT}" target="_blank" rel="noopener">Open the shortcut</a>${copyRow('Your key, shown only this once',fresh.key)}`
       :`<p class="soft">Do this on your iPhone. It copies a key, and the shortcut asks for it once.</p><button type="button" class="${r.on?'plain':'primary'}" data-act="shortcut" ${r.on?'data-on="1"':''}>${r.on?'Add it again':'Add the shortcut'}</button>`}</li>
-    <li><b>Run it once</b><p class="soft">Allow what it asks.</p><a class="plain linkish" href="shortcuts://run-shortcut?name=Send%20to%20Life%20Hub">Run it</a></li>
+    <li><b>Run it once</b><p class="soft">Allow what it asks.</p>${RUN}</li>
     <li><b>Have it run every day</b><p class="soft">In the shortcut's Automation settings, choose Time of Day and let it run without asking.</p></li></ol>`;
 };
+const RUN='<a class="plain linkish" href="shortcuts://run-shortcut?name=Send%20to%20Life%20Hub">Run it</a>';
+const drawPhoneCals=()=>{
+  const el=$('calPick');if(!el)return;
+  const all=phoneCals();el.hidden=!all.length;if(!all.length)return;
+  el.innerHTML=`<p style="margin-top:22px"><b>Which iPhone calendars should show here?</b></p><p class="soft" style="margin:4px 0 6px">Your phone sends every calendar's name, but events only from the ones you turn on. Leave work off to keep it out.</p>
+    ${all.map(c=>`<label class="opt"><input type="checkbox" class="box" data-cal="${esc(c.name)}" ${c.on?'checked':''}><span>${esc(c.name)}</span></label>`).join('')}
+    ${all.some(c=>c.on&&!c.was)?`<p class="soft" style="margin:8px 0">Events from a calendar you just turned on come in the next time the shortcut runs.</p>${RUN}`:''}`;
+};
+document.addEventListener('change',async e=>{
+  const name=e.target.dataset.cal;if(name===undefined)return;
+  const on=e.target.checked;
+  try{await put('settings','calendarChoice',{on:{...find('settings','calendarChoice')?.on,[name]:on}})}catch{drawPhoneCals();failed()}
+});
 const PHONE_STEPS=`<details class="help" style="margin-top:8px"><summary>Send Reminders and Notes</summary><p class="soft">You build a small shortcut once, on your iPhone. It only sends to Life Hub and changes nothing on your phone.</p><ol class="steps">
   <li><b>Find your reminders</b><p class="soft">In the Shortcuts app, tap + and add Find Reminders. Tap Add Filter and set Is Completed to No.</p></li>
   <li><b>Go through them</b><p class="soft">Add Repeat with Each, using Reminders.</p></li>
@@ -856,7 +875,7 @@ SHEETS.settings={title:'Settings',html:()=>{
     ${cals.map((c,i)=>`<div class="row between"><span>${esc(c.name)}</span><button type="button" class="plain" data-act="calDrop" data-i="${i}">Remove</button></div>`).join('')}
     ${field('calName','Name','','placeholder="Family" autocomplete="off"')}<div style="height:10px"></div>${field('calUrl','Calendar address','','inputmode="url" autocomplete="off" autocapitalize="off"')}<div class="row" style="margin-top:10px"><button type="button" class="plain" data-act="calAdd">Add this calendar</button></div>
     <p style="margin-top:20px"><b>See the hub in your calendar</b></p><p class="soft" style="margin:4px 0 10px">Names and times only. Keep the link to yourself.</p><div class="row"><button type="button" class="plain" data-act="feed">Get the calendar link</button></div><div id="feedOut" class="soft"></div>`)
-  +part('watchSet','Connect my iPhone','Reminders, Notes and Apple Watch',SHORTCUT?`<div id="quickOut"><p class="soft">Loading…</p></div><details class="help" style="margin-top:14px"><summary>If that doesn't work</summary><p class="soft" style="margin-bottom:12px">Set it up by hand instead.</p><div id="watchOut"></div>${PHONE_STEPS}${WATCH_STEPS}</details>`:`<div id="watchOut"><p class="soft">Loading…</p></div>${PHONE_STEPS}${WATCH_STEPS}`)
+  +part('watchSet','Connect my iPhone','Calendars, Reminders, Notes and Apple Watch',SHORTCUT?`<div id="quickOut"><p class="soft">Loading…</p></div><div id="calPick" hidden></div><details class="help" style="margin-top:14px"><summary>If that doesn't work</summary><p class="soft" style="margin-bottom:12px">Set it up by hand instead.</p><div id="watchOut"></div>${PHONE_STEPS}${WATCH_STEPS}</details>`:`<div id="watchOut"><p class="soft">Loading…</p></div>${PHONE_STEPS}${WATCH_STEPS}`)
   +part('moveSet','Bring things over','From the first hub',`<p class="soft" style="margin-bottom:10px">Choose the file you saved there. Anything already here is left alone.</p><div class="row"><button type="button" class="plain" data-act="importFile">Choose the file</button></div><input type="file" id="file" accept=".json,application/json" hidden>`)
   +part('meSet','Account',esc(me?.email),`<p style="margin-bottom:10px"><b>Change password</b></p><input type="email" autocomplete="username" value="${esc(me?.email)}" hidden>${field('pwOld','Current password','','type="password" autocomplete="current-password"')}<div style="height:10px"></div>${field('pwNew','New password, at least 10 characters','','type="password" autocomplete="new-password"')}${SHOW}<div class="row" style="margin-top:4px"><button type="button" class="primary" data-act="pwSave">Change password</button></div>
     <p class="soft" style="margin:10px 0 20px">Your other devices may ask you to sign in again.</p><div class="row"><button type="button" class="plain" data-act="out">Sign out</button></div>`)}};
