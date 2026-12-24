@@ -1,5 +1,6 @@
-// Turns what Health Auto Export sends into the hub's own workouts and daily numbers.
-// Format: https://help.healthyapps.dev/en/health-auto-export/export-format
+// Turns what the phone sends into the hub's own workouts and daily numbers. Two senders are understood:
+// the hub's own iPhone shortcut (body.samples), and the Health Auto Export app (body.data).
+// Health Auto Export's format: https://help.healthyapps.dev/en/health-auto-export/export-format
 const list = (x) => Array.isArray(x) ? x : [];
 const num = (x) => { const n = typeof x === "object" && x ? x.qty : x; return n !== null && n !== "" && Number.isFinite(+n) ? +n : null; };
 const round = (n, places = 0) => Math.round(n * 10 ** places) / 10 ** places;
@@ -39,9 +40,9 @@ const METRICS = {
 };
 const TOTALS = ["steps", "kcal", "exerciseMin", "sleepHours"];
 
-export const readDays = (body) => {
+const daily = (metrics) => {
   const days = {}, ignored = [];
-  for (const m of list(body?.data?.metrics)) {
+  for (const m of metrics) {
     const how = METRICS[m?.name];
     if (!how) { if (m?.name) ignored.push(String(m.name).slice(0, 60)); continue; }
     const [field, mix, places] = how, found = {};
@@ -72,6 +73,110 @@ export const readDays = (body) => {
   return { days: Object.values(days), ignored };
 };
 
+export const readDays = (body) => daily([...list(body?.data?.metrics), ...shortcutMetrics(body?.samples)]);
+
+/* ---------- the iPhone shortcut ----------
+   Each group is a few strings with one line per sample: {start, value, end?, source?, unit?}. */
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const two = (n) => String(n).padStart(2, "0");
+
+/** A date as the phone wrote it, kept as wall-clock time: ISO, or what a US iPhone shows by default. */
+const readWhen = (s) => {
+  s = String(s ?? "").replace(/\s+/g, " ").trim();
+  let m = /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d))?/.exec(s);
+  if (m) return { date: m[1], time: m[2] ?? "" };
+  m = /^(?:[A-Za-z]+, )?([A-Za-z]{3})[a-z]*\.? (\d{1,2}), (\d{4})(?:,? (?:at )?(\d{1,2}):(\d\d)(?::\d\d)? ?([AP])M)?/i.exec(s);
+  const month = m ? MONTHS.indexOf(m[1].toLowerCase()) + 1 : 0;
+  if (!month) return { date: "", time: "" };
+  return { date: `${m[3]}-${two(month)}-${two(+m[2])}`, time: m[4] ? `${two(+m[4] % 12 + (/p/i.test(m[6]) ? 12 : 0))}:${m[5]}` : "" };
+};
+const lines = (x) => (Array.isArray(x) ? x.map(String) : String(x ?? "").split(/\r?\n/)).map((l) => l.trim());
+const figure = (s) => { const m = /-?\d[\d,]*(?:\.\d+)?/.exec(s ?? ""); return m ? +m[0].replace(/,/g, "") : null; };
+const rows = (g) => {
+  if (!g || typeof g !== "object") return [];
+  const start = lines(g.start), value = lines(g.value), end = lines(g.end), source = lines(g.source);
+  if (start.length !== value.length) return []; // the lines no longer pair up, so none can be trusted
+  const paired = (a) => a.length === start.length ? a : [];
+  return start.map((at, i) => ({ at: readWhen(at), end: readWhen(paired(end)[i]), text: value[i], n: figure(value[i]), source: paired(source)[i] ?? "" })).filter((r) => r.at.date);
+};
+// The phone and the Watch both count steps and distance. Adding them would double it, so the busier one is used.
+const busiest = (rs) => {
+  const by = new Map();
+  for (const r of rs) by.set(r.source, [...(by.get(r.source) ?? []), r]);
+  const sum = (a) => a.reduce((n, r) => n + r.n, 0);
+  return [...by.values()].sort((a, b) => sum(b) - sum(a))[0] ?? [];
+};
+const NAMES = { steps: "step_count", active_energy: "active_energy", exercise: "apple_exercise_time", resting_heart_rate: "resting_heart_rate", hrv: "heart_rate_variability", weight: "weight_body_mass", vo2: "vo2_max" };
+// "The last 7 days" starts partway through a day, so the oldest day's total would be too low.
+const wholeDays = (days) => days.size > 1 ? [...days].sort((a, b) => a[0].localeCompare(b[0])).slice(1) : [...days];
+const stampOf = (w) => `${w.date} ${w.time || "00:00"}`;
+
+const shortcutMetrics = (samples) => {
+  const out = [];
+  for (const [group, name] of Object.entries(NAMES)) {
+    const rs = rows(samples?.[group]).filter((r) => r.n !== null);
+    const days = Map.groupBy(rs, (r) => r.at.date), adds = METRICS[name][1] === "sum";
+    const unit = samples?.[group]?.unit || (rs[0]?.text.match(/[a-z]+/i)?.[0] ?? "");
+    out.push({ name, units: unit, data: (adds ? wholeDays(days) : [...days]).flatMap(([, d]) => adds ? busiest(d) : d).map((r) => ({ date: stampOf(r.at), qty: r.n })) });
+  }
+  const nights = Map.groupBy(rows(samples?.sleep).filter((r) => r.end.date && /^(asleep|core|rem|deep|unspecified)/i.test(r.text)), (r) => r.end.date);
+  out.push({ name: "sleep_analysis", data: wholeDays(nights).map(([day, rs]) => ({ date: day + " 12:00", totalSleep: covered(rs) / 60 })) });
+  return out;
+};
+const minuteOf = (w) => Date.parse(`${w.date}T${w.time || "00:00"}Z`) / 6e4;
+// Minutes covered by any stretch, so two trackers saying the same thing count once.
+const covered = (rs) => {
+  let total = 0, upTo = -Infinity;
+  for (const [a, b] of rs.map((r) => [minuteOf(r.at), minuteOf(r.end)]).sort((x, y) => x[0] - y[0])) {
+    if (b > upTo) { total += b - Math.max(a, upTo); upTo = b; }
+  }
+  return total;
+};
+
+/** Shortcuts can't read workouts, but the Watch checks the heart every few seconds during one and only every few
+ *  minutes otherwise. A long enough run of busy minutes is a workout. The newest Watches check that often all day,
+ *  so on those a minute only counts when the heart is also working well above its usual rate. */
+const BUSY = 3, PAUSE = 5, SHORTEST = 10, WORKING = 30;
+export const findWorkouts = (samples, now = Date.now()) => {
+  const beats = rows(samples?.heart_rate).filter((r) => r.n > 20 && r.n < 250);
+  if (!beats.length) return [];
+  const minutes = new Map();
+  for (const r of beats) { const m = minuteOf(r.at); minutes.set(m, [...(minutes.get(m) ?? []), r]); }
+  const all = [...minutes.keys()].sort((a, b) => a - b), blocks = [];
+  const mean = (rs) => rs.reduce((n, r) => n + r.n, 0) / rs.length;
+  const busy = all.filter((m) => minutes.get(m).length >= BUSY);
+  const allDay = busy.length > 0.3 * (all.at(-1) - all[0] + 1) && busy.length > 240;
+  const usual = all.map((m) => mean(minutes.get(m))).sort((a, b) => a - b)[all.length >> 1];
+  const active = allDay ? busy.filter((m) => mean(minutes.get(m)) >= Math.max(95, usual + WORKING)) : busy;
+  for (const m of active) {
+    const last = blocks.at(-1);
+    if (last && m - last.to <= PAUSE) last.to = m; else blocks.push({ from: m, to: m });
+  }
+  const km = /km|kilom/i.test(samples?.distance?.unit ?? "") || /\bkm\b/i.test(lines(samples?.distance?.value)[0]);
+  const far = rows(samples?.distance).filter((r) => r.n !== null);
+  return blocks.filter((b) => b.to - b.from + 1 >= SHORTEST
+    && b.from - all[0] > PAUSE // may have begun before the first sample sent
+    && all.at(-1) - b.to > PAUSE) // may still be going; the next send has the rest
+    .map((b) => {
+      const inside = (r) => { const m = minuteOf(r.at); return m >= b.from && m <= b.to; };
+      const hr = beats.filter(inside), length = b.to - b.from + 1;
+      const miles = busiest(far.filter(inside)).reduce((n, r) => n + r.n, 0) * (km ? 0.621371 : 1), mph = miles / (length / 60);
+      const moved = miles >= 0.5 && mph >= 2;
+      return {
+        id: `heart-${hr[0].at.date}-${hr[0].at.time || "00:00"}`, type: moved ? (mph > 4.5 ? "Run" : "Walk") : "Workout",
+        date: hr[0].at.date, time: hr[0].at.time || "00:00", minutes: length, distance: moved ? `${round(miles, 2)} mi` : "",
+        effort: "", note: "", source: "watch", created: now, found: true,
+        avgHr: Math.round(mean(hr)), maxHr: Math.round(Math.max(...hr.map((r) => r.n))),
+      };
+    });
+};
+
+const overlap = (a, b, slack = 0) => {
+  if (!a.time || !b.time) return false;
+  const from = (x) => minuteOf(x), to = (x) => from(x) + Math.max(5, +x.minutes || 0);
+  return from(a) < to(b) + slack && from(b) < to(a) + slack;
+};
+
 /** Decides what to save, given what is already there: {seen, workouts, health}. */
 export const plan = (workouts, days, have) => {
   const seen = new Set(have.seen), added = [], joined = [], taken = new Set();
@@ -79,9 +184,11 @@ export const plan = (workouts, days, have) => {
     if (seen.has(w.id)) continue;
     seen.add(w.id);
     const kind = kindOf(w.type);
-    const mine = have.workouts.find((x) => x.plan && !x.watch && !taken.has(x.id) && x.date === w.date && kind && kindOf(x.type ?? "") === kind);
-    const same = !mine && have.workouts.some((x) => (x.watch || x.source === "watch") && x.date === w.date && x.time === w.time);
-    if (same) continue; // already pasted in by hand
+    // The same workout may already be here from the other sender, or pasted in by hand.
+    if (have.workouts.some((x) => (x.watch || x.source === "watch") && x.date === w.date && overlap(x, w))) continue;
+    // One found from heart rate has no kind of its own, so it meets a planned session by the clock instead.
+    const mine = have.workouts.find((x) => x.plan && !x.watch && !taken.has(x.id) && x.date === w.date
+      && (w.found ? overlap(x, w, 30) : kind && kindOf(x.type ?? "") === kind));
     if (!mine) { added.push(w); continue; }
     taken.add(mine.id);
     const { kcal, avgHr, maxHr } = w;
