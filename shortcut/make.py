@@ -90,7 +90,7 @@ s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub
 more = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='next')
 loop = s.repeat_each(ref(more, 'Dictionary Value'))
 kind = s.action('is.workflow.actions.gettext', WFTextActionText=text(repeat_item()))
-for name, label, days, limit, by_day in [('exercise', 'Exercise Time', 8, None, True), ('sleep', 'Sleep', YEARS, 100, False),
+for name, label, days, limit, by_day in [('exercise', 'Exercise Minutes', 8, None, True), ('sleep', 'Sleep', YEARS, 100, False),
         ('resting_heart_rate', 'Resting Heart Rate', YEARS, 7, False), ('hrv', 'Heart Rate Variability', YEARS, 30, False), ('weight', 'Weight', YEARS, 10, False)]:
     this = s.if_(ref(kind, 'Text'), 'contains', name)
     of = find(label, days, limit, by_day)
