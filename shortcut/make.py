@@ -33,7 +33,7 @@ s.end_if(only)
 s.end_repeat_each(loop)
 
 got = s.action('is.workflow.actions.downloadurl', WFURL='https://nsztlfsgtiasgaayxrrq.supabase.co/functions/v1/phone', WFHTTPMethod='POST',
-    ShowHeaders=True, WFHTTPHeaders={'x-key': ref(key, 'Text')}, WFHTTPBodyType='JSON',
+    ShowHeaders=1, WFHTTPHeaders={'x-key': ref(key, 'Text')}, WFHTTPBodyType='JSON',
     WFJSONValues={'reminders': text(ref(reminders)), 'notes': text(variable('Chosen notes'))})
 said = s.action('is.workflow.actions.getvalueforkey', WFInput=ref(got), WFDictionaryKey='message')
 s.action('is.workflow.actions.notification', WFNotificationActionTitle='Life Hub', WFNotificationActionBody=text(ref(said)))
