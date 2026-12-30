@@ -121,9 +121,9 @@ export function buildWorkout(routine, profile, dayId, phase, logs = [], today) {
     exercises.push({ ex, name: info.name, how: info.how, unit: info.unit, main: slot.main, sets,
       restSec: slot.main && goal.mainRestSec || slot.restSec, target: nextTarget(routine, ex, reps, logs, { phase, comeback, current: profile.current?.[ex] }) });
   }
-  const seconds = exercises.reduce((n, e) => n + e.sets * (40 + e.restSec) + 60, 360);
-  return { dayId, name: day.name, kind: 'lift', phase, comeback, say: p.say, repsLeft: p.repsLeft, warmup: routine.warmup,
-    minutes: Math.round(seconds / 300) * 5, cardioAfter: split.cardio?.afterLifting[comeback ? 'learn' : phase] || 0, finish: split.finish, exercises };
+  const seconds = exercises.reduce((n, e) => n + e.sets * (40 + e.restSec) + 60, ((day.warmupMinutes || 6) + (day.finishMinutes || 0)) * 60);
+  return { dayId, name: day.name, kind: 'lift', phase, comeback, say: p.say, repsLeft: p.repsLeft, warmup: day.warmup || routine.warmup,
+    minutes: Math.round(seconds / 300) * 5, cardioAfter: split.cardio?.afterLifting[comeback ? 'learn' : phase] || 0, finish: day.finish?.[comeback ? 'learn' : phase], exercises };
 }
 
 /** Dynamic, mobility and cardio days: a checklist rather than sets and weights. */

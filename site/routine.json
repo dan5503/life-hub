@@ -1,6 +1,6 @@
 {
- "version": 3,
- "updated": "2026-12-23",
+ "version": 4,
+ "updated": "2026-12-29",
  "weightUnit": "lb",
  "weekdayNumbers": "0 is Sunday, 6 is Saturday",
  "profile": {
@@ -520,7 +520,7 @@
    "how": "Hinge to about 45 degrees, flat back, pull to your lower ribs, no jerking."
   },
   "pull-up": {
-   "name": "Pull-up (add weight when ready)",
+   "name": "Pull-ups, 3 grips (add weight when ready)",
    "equipment": "gym",
    "muscles": [
     "back"
@@ -530,7 +530,7 @@
    ],
    "unit": "reps",
    "stepLb": 5,
-   "how": "Start from a full hang, chest up, elbows down. Use a band if you need help.",
+   "how": "Change grip each set: pull-up, chin-up, then neutral. Full hang, chest up, elbows down. Use a band if you need help.",
    "addedWeight": true
   },
   "dumbbell-bench": {
@@ -906,6 +906,44 @@
    "stepLb": 0,
    "how": "Forearms down, squeeze your glutes, straight line, keep breathing."
   },
+  "standing-band-row": {
+   "name": "Standing band row",
+   "equipment": "home",
+   "muscles": [
+    "back"
+   ],
+   "helps": [
+    "biceps"
+   ],
+   "unit": "reps",
+   "stepLb": 0,
+   "how": "Band at chest height, stand tall, pull to your ribs and squeeze your shoulder blades. Use a thicker band when it gets easy."
+  },
+  "bench-bridge": {
+   "name": "Bridge on bench (add weight when ready)",
+   "equipment": "dumbbells",
+   "muscles": [
+    "glutes"
+   ],
+   "helps": [
+    "hamstrings"
+   ],
+   "unit": "reps",
+   "stepLb": 10,
+   "how": "Upper back on the bench, feet flat, lift your hips until your body is level, squeeze for a second.",
+   "addedWeight": true
+  },
+  "three-way-curl": {
+   "name": "3-way dumbbell curl",
+   "equipment": "dumbbells",
+   "muscles": [
+    "biceps"
+   ],
+   "helps": [],
+   "unit": "reps each way",
+   "stepLb": 5,
+   "how": "One set is all three ways in a row: palms up, palms facing in, then palms down. Log the reps you got each way."
+  },
   "dead-bug": {
    "name": "Dead bug",
    "equipment": "home",
@@ -1110,6 +1148,29 @@
    "home": "calf-raise",
    "gentle": {}
   },
+  "band-row": {
+   "label": "Standing band row",
+   "gym": "standing-band-row",
+   "dumbbells": "standing-band-row",
+   "home": "standing-band-row",
+   "gentle": {}
+  },
+  "bench-bridge": {
+   "label": "Bridge on bench",
+   "gym": "bench-bridge",
+   "dumbbells": "bench-bridge",
+   "home": "glute-bridge",
+   "gentle": {
+    "back": "glute-bridge"
+   }
+  },
+  "curls-3": {
+   "label": "3-way curl",
+   "gym": "three-way-curl",
+   "dumbbells": "three-way-curl",
+   "home": "band-curl",
+   "gentle": {}
+  },
   "plank": {
    "label": "Plank",
    "gym": "plank",
@@ -1134,11 +1195,10 @@
    "daysPerWeek": 7,
    "rolling": true,
    "who": "You train most days and mix lifting, dynamic work, mobility and cardio",
-   "finish": "Finish with 5 minutes of mobility: hip flexor stretch, upper back rotation, deep squat hold.",
    "days": [
     {
      "id": "daily-lower-a",
-     "name": "Lower, squat day",
+     "name": "Legs, squat day",
      "slots": [
       {
        "move": "squat-2",
@@ -1151,22 +1211,22 @@
        "restSec": 150
       },
       {
-       "move": "hinge",
-       "main": true,
-       "sets": 3,
-       "reps": [
-        6,
-        10
-       ],
-       "restSec": 150
-      },
-      {
        "move": "lunge",
        "main": false,
-       "sets": 2,
+       "sets": 3,
        "reps": [
         8,
         12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "hamstrings",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
        ],
        "restSec": 75
       },
@@ -1190,11 +1250,25 @@
        ],
        "restSec": 75
       }
+     ],
+     "warmupMinutes": 16,
+     "finishMinutes": 5,
+     "finish": {
+      "learn": "Finisher: 2 light farmer carries of 40 steps.",
+      "build": "Finisher: 4 farmer carries of 40 steps, heavy and tall.",
+      "push": "Finisher: 5 farmer carries of 40 steps, heavy and tall.",
+      "easy": "Finisher: 2 light farmer carries of 40 steps."
+     },
+     "warmup": [
+      "Row 10 minutes: 5 easy, then 5 x 20 seconds at tempo with 40 seconds easy after each",
+      "Mobility, 5 to 8 minutes: hip flexor stretch, 90/90 hip switches, ankle rocks, deep squat hold",
+      "One or two lighter sets before your first big lift",
+      "Short on time? Row 5 minutes and skip the finisher"
      ]
     },
     {
      "id": "daily-upper-a",
-     "name": "Upper, bench day",
+     "name": "Push day",
      "slots": [
       {
        "move": "chest",
@@ -1207,41 +1281,31 @@
        "restSec": 150
       },
       {
-       "move": "heavy-row",
+       "move": "press",
        "main": true,
-       "sets": 4,
+       "sets": 3,
        "reps": [
-        6,
-        10
+        5,
+        8
        ],
        "restSec": 150
       },
       {
-       "move": "light-shoulders",
-       "main": false,
-       "sets": 2,
+       "move": "incline-dumbbells",
+       "main": true,
+       "sets": 3,
        "reps": [
         8,
         12
        ],
-       "restSec": 75
+       "restSec": 120
       },
       {
-       "move": "pulldown",
+       "move": "side-shoulders",
        "main": false,
-       "sets": 2,
+       "sets": 3,
        "reps": [
-        8,
-        12
-       ],
-       "restSec": 75
-      },
-      {
-       "move": "biceps",
-       "main": false,
-       "sets": 2,
-       "reps": [
-        10,
+        12,
         15
        ],
        "restSec": 75
@@ -1249,13 +1313,27 @@
       {
        "move": "triceps",
        "main": false,
-       "sets": 2,
+       "sets": 3,
        "reps": [
         10,
         15
        ],
        "restSec": 75
       }
+     ],
+     "warmupMinutes": 16,
+     "finishMinutes": 5,
+     "finish": {
+      "learn": "Finisher: 5 easy minutes on the bike or rower.",
+      "build": "Finisher: 4 x 20 second sprints on the bike or rower, 40 seconds easy after each.",
+      "push": "Finisher: 6 x 20 second sprints on the bike or rower, 40 seconds easy after each.",
+      "easy": "Finisher: 5 easy minutes on the bike or rower."
+     },
+     "warmup": [
+      "Row 10 minutes: 5 easy, then 5 x 20 seconds at tempo with 40 seconds easy after each",
+      "Mobility, 5 to 8 minutes: light T, Y and I raises, arm rotations, upper back rotation, doorway chest stretch",
+      "One or two lighter sets before your first big lift",
+      "Short on time? Row 5 minutes and skip the finisher"
      ]
     },
     {
@@ -1339,6 +1417,86 @@
         "knee": "Intervals on a bike or rower: 30 seconds hard, 60 seconds easy"
        }
       }
+     ]
+    },
+    {
+     "id": "daily-upper-b",
+     "name": "Pull day",
+     "slots": [
+      {
+       "move": "hinge",
+       "main": true,
+       "sets": 2,
+       "reps": [
+        6,
+        8
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "band-row",
+       "main": false,
+       "sets": 4,
+       "reps": [
+        12,
+        15
+       ],
+       "restSec": 45
+      },
+      {
+       "move": "bench-bridge",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        10,
+        15
+       ],
+       "restSec": 60
+      },
+      {
+       "move": "pull-up",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        6,
+        10
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "heavy-row",
+       "main": true,
+       "sets": 3,
+       "reps": [
+        6,
+        10
+       ],
+       "restSec": 120
+      },
+      {
+       "move": "curls-3",
+       "main": false,
+       "sets": 3,
+       "reps": [
+        6,
+        10
+       ],
+       "restSec": 75
+      }
+     ],
+     "warmupMinutes": 16,
+     "finishMinutes": 10,
+     "finish": {
+      "learn": "Finisher: 4 x 20 second relaxed sprints, 40 seconds easy after each. Then 1 round of light halos.",
+      "build": "Finisher: 2 rounds of 4 x 20 second sprints on the rower, bike or treadmill: 40 seconds easy after each, 2 minutes between rounds. Then 2 rounds of halos, 5 each way with a kettlebell or plate.",
+      "push": "Finisher: 2 rounds of 4 x 20 second sprints on the rower, bike or treadmill: 40 seconds easy after each, 2 minutes between rounds. Then 2 rounds of halos, 5 each way with a kettlebell or plate.",
+      "easy": "Finisher: 4 x 20 second relaxed sprints, 40 seconds easy after each. Then 1 round of light halos."
+     },
+     "warmup": [
+      "Row 10 minutes: 5 easy, then 5 x 20 seconds at tempo with 40 seconds easy after each",
+      "Mobility, 5 to 8 minutes: light T, Y and I raises, then arm rotations",
+      "One or two lighter sets before your first big lift",
+      "Short on time? Row 5 minutes and skip the finisher"
      ]
     },
     {
@@ -1458,7 +1616,7 @@
     },
     {
      "id": "daily-lower-b",
-     "name": "Lower, deadlift day",
+     "name": "Deadlift day, plus a little of everything",
      "slots": [
       {
        "move": "deadlift",
@@ -1481,9 +1639,9 @@
        "restSec": 120
       },
       {
-       "move": "glutes",
+       "move": "incline-dumbbells",
        "main": false,
-       "sets": 2,
+       "sets": 3,
        "reps": [
         8,
         12
@@ -1491,12 +1649,12 @@
        "restSec": 75
       },
       {
-       "move": "hamstrings",
+       "move": "row",
        "main": false,
-       "sets": 3,
+       "sets": 2,
        "reps": [
-        10,
-        15
+        8,
+        12
        ],
        "restSec": 75
       },
@@ -1520,82 +1678,20 @@
        ],
        "restSec": 75
       }
-     ]
-    },
-    {
-     "id": "daily-upper-b",
-     "name": "Upper, press day",
-     "slots": [
-      {
-       "move": "press",
-       "main": true,
-       "sets": 3,
-       "reps": [
-        5,
-        8
-       ],
-       "restSec": 150
-      },
-      {
-       "move": "pull-up",
-       "main": true,
-       "sets": 3,
-       "reps": [
-        6,
-        10
-       ],
-       "restSec": 150
-      },
-      {
-       "move": "incline-dumbbells",
-       "main": true,
-       "sets": 4,
-       "reps": [
-        8,
-        12
-       ],
-       "restSec": 120
-      },
-      {
-       "move": "row",
-       "main": false,
-       "sets": 2,
-       "reps": [
-        8,
-        12
-       ],
-       "restSec": 75
-      },
-      {
-       "move": "side-shoulders",
-       "main": false,
-       "sets": 3,
-       "reps": [
-        12,
-        15
-       ],
-       "restSec": 75
-      },
-      {
-       "move": "triceps",
-       "main": false,
-       "sets": 2,
-       "reps": [
-        10,
-        15
-       ],
-       "restSec": 75
-      },
-      {
-       "move": "biceps",
-       "main": false,
-       "sets": 2,
-       "reps": [
-        10,
-        15
-       ],
-       "restSec": 75
-      }
+     ],
+     "warmupMinutes": 16,
+     "finishMinutes": 5,
+     "finish": {
+      "learn": "Finisher: 5 minutes of mobility: hip flexor stretch, upper back rotation, deep squat hold.",
+      "build": "Finisher: 5 minutes of mobility: hip flexor stretch, upper back rotation, deep squat hold.",
+      "push": "Finisher: 5 minutes of mobility: hip flexor stretch, upper back rotation, deep squat hold.",
+      "easy": "Finisher: 5 minutes of mobility: hip flexor stretch, upper back rotation, deep squat hold."
+     },
+     "warmup": [
+      "Row 10 minutes: 5 easy, then 5 x 20 seconds at tempo with 40 seconds easy after each",
+      "Mobility, 5 to 8 minutes: cat-cow, hip flexor stretch, 90/90 hip switches, upper back rotation",
+      "One or two lighter sets before your first big lift",
+      "Short on time? Row 5 minutes and skip the finisher"
      ]
     },
     {

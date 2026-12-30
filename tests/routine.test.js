@@ -96,6 +96,15 @@ test('each big lift has a main day for an experienced lifter with a gym', () => 
   const mains = ['daily-lower-a', 'daily-upper-a', 'daily-lower-b', 'daily-upper-b'].flatMap(d => buildWorkout(R, D7, d, 'build').exercises.filter(e => e.main).map(e => e.ex));
   for (const id of R.trackedLifts) assert.ok(mains.includes(id), id);
 });
+test('pull day follows the board, and every lifting day has its shape', () => {
+  const pull = buildWorkout(R, D7, 'daily-upper-b', 'build');
+  assert.deepEqual(pull.exercises.map(e => e.ex), ['barbell-rdl', 'standing-band-row', 'bench-bridge', 'pull-up', 'barbell-row', 'three-way-curl']);
+  assert.deepEqual([pull.exercises[0].sets, pull.exercises[0].target.reps[0]], [2, 6]);
+  assert.match(pull.finish, /2 rounds of 4 x 20 second sprints.*halos/);
+  assert.match(buildWorkout(R, D7, 'daily-upper-b', 'easy').finish, /relaxed/);
+  for (const d of R.splits[0].days.filter(d => d.slots)) { const w = buildWorkout(R, D7, d.id, 'push'); assert.match(w.warmup[0], /Row 10/); assert.ok(w.finish && w.minutes <= 80, d.id + w.minutes); }
+  assert.match(buildWorkout(R, P, 'full-3-a', 'build').warmup[0], /walking/);
+});
 test('a recent set gives a sensible first weight', () => {
   const w = buildWorkout(R, { ...D7, current: { 'barbell-bench': { lb: 185, reps: 5 } } }, 'daily-upper-a', 'build');
   assert.equal(w.exercises.find(e => e.ex === 'barbell-bench').target.lb, 155); // max about 216, set up for 8 with 3 to spare
