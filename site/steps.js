@@ -1,6 +1,8 @@
 // Turns a workout into steps to follow one at a time, and works out where a timer is. No page, no storage.
 // Timers are lists of parts, {say, sec, hard, ...}, and are read from the clock, so a locked phone never loses its place.
 
+import { stepText } from './custom.js';
+
 /** A timer from routine.json, {lead, say, rounds, on, off, sets, between}, as a list of parts. */
 export function timerParts({ lead = 0, say = 'Go', rounds = 0, on, off, sets = 1, between = 0 }) {
   const parts = lead ? [{ say: rounds ? 'Easy' : say, sec: lead }] : [];
@@ -58,13 +60,13 @@ function itemSteps(item, group, did) {
   let steps;
   const many = /^(\d+) (sets?|walks?|holds?|rounds?) of (.+)$/i.exec(dose);
   if (item.emom) steps = [{ ...base, kind: 'emom', emom: item.emom }];
-  else if (item.timer) steps = [{ ...base, kind: 'timer', parts: timerParts(item.timer) }];
+  else if (item.timer) steps = [{ ...base, kind: 'timer', dose: stepText(item), timer: item.timer, parts: timerParts(item.timer) }];
   else if (item.interval) steps = [{ ...base, kind: 'timer', dose, parts: timerParts({ ...item.interval, rounds: parseInt(dose) || 6 }) }];
   else if (many) steps = Array.from({ length: +many[1] }, (_, n) => {
     const time = timeIn(many[3]) || /seconds? a set/i.test(item.name) && timeIn(item.name);
-    return { ...base, kind: time ? 'timer' : 'do', dose: many[3], ...(time ? { parts: time } : {}), n: n + 1, of: +many[1], word: many[2].replace(/s$/i, '').toLowerCase(), rest: n + 1 < +many[1] ? (time ? 20 : 60) : 0 };
+    return { ...base, kind: time ? 'timer' : 'do', dose: many[3], ...(time ? { parts: time } : {}), n: n + 1, of: +many[1], word: many[2].replace(/s$/i, '').toLowerCase(), rest: n + 1 < +many[1] ? item.rest ?? (time ? 20 : 60) : 0 };
   });
-  else { const time = timeIn(dose); steps = [{ ...base, kind: time ? 'timer' : 'do', dose, ...(time ? { parts: time } : {}) }]; }
+  else { const time = timeIn(dose); steps = [{ ...base, kind: time ? 'timer' : 'do', dose, ...(time ? { parts: time, ...(time.length === 1 ? { timer: { lead: time[0].sec } } : {}) } : {}) }]; }
   if (did) steps.at(-1).did = did;
   return steps;
 }

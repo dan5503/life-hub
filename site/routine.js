@@ -1,4 +1,6 @@
-// Works out today's workout from routine.json and the workout log. No dependencies, no storage, no DOM.
+// Works out today's workout from routine.json, your own changes and the workout log. No storage, no DOM.
+// Your changes come in as profile.edits: {days:{key: version}, today:{date, days, pick}, order:{split: [ids]}, since:{split: {...}}, mine:{exercises}}.
+import { editMin, stepText, toEdit } from './custom.js';
 // Dates are local "YYYY-MM-DD" strings. A strength log entry is a normal workout entry plus:
 //   plan: {split, day, phase}   sets: [{ex, reps, lb}]   (reps holds seconds for timed exercises; lb is 0 for bodyweight)
 const noon = day => new Date(day + 'T12:00:00');
@@ -6,14 +8,25 @@ const daysBetween = (a, b) => Math.round((noon(b) - noon(a)) / 864e5);
 const newestFirst = (a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''));
 const lifted = (logs, today) => logs.filter(l => l.plan && l.date <= today).sort(newestFirst);
 
-export const getSplit = (routine, profile) => routine.splits.find(s => s.id === profile.split);
+/** The chosen split, with the days you renamed, added, moved or took out. */
+export function getSplit(routine, profile) {
+  const split = routine.splits.find(s => s.id === profile.split), E = profile.edits;
+  if (!split || !E) return split;
+  const own = id => { const e = E.days?.[id]; return e && { id, own: true, name: e.name, ...(e.kind === 'lift' ? {} : { kind: e.kind }) }; };
+  const days = (E.order?.[split.id] || split.days.map(d => d.id)).map(id => { const d = split.days.find(d => d.id === id); return d ? { ...d, name: E.days?.[id]?.name || d.name } : own(id); }).filter(Boolean);
+  return { ...split, days: days.length ? days : split.days, since: E.since?.[split.id] };
+}
 
 /** Rolling splits: which sessions of the current round are done, and how many rounds are finished.
  *  Nothing expires. Sessions can be done in any order, and a round ends once all of them are done. */
 export function roundOf(split, logs, today) {
-  const done = new Set(); let rounds = 0;
+  // since is where the round stood when the days were last changed, so older rounds are not counted again by the new days.
+  const has = id => split.days.some(d => d.id === id), since = split.since;
+  const done = new Set((since?.done || []).filter(has)); let rounds = since?.rounds || 0;
+  if (done.size === split.days.length) { rounds++; done.clear(); }
   for (const l of lifted(logs, today).reverse()) {
-    if (l.plan.split !== split.id || !split.days.some(d => d.id === l.plan.day)) continue;
+    if (since && (l.date < since.date || since.seen.includes(l.id))) continue;
+    if (l.plan.split !== split.id || !has(l.plan.day)) continue;
     done.add(l.plan.day);
     if (done.size === split.days.length) { rounds++; done.clear(); }
   }
@@ -108,12 +121,20 @@ export function buildWorkout(routine, profile, dayId, phase, logs = [], today) {
   const goal = routine.goals[profile.goal], last = today && lifted(logs, today)[0];
   const comeback = !!last && daysBetween(last.date, today) >= routine.rules.comebackAfterDays;
   const now = comeback ? 'learn' : phase, p = routine.phases[now];
+  const E = profile.edits || {}, T = E.today && E.today.date === today ? E.today : {}, about = { phase, comeback, now, logs };
+  if (day.own) return fromEdit(routine, profile, day, dayId, T.days?.[dayId] || E.days[dayId], about);
   if (day.items) {
     // Days with more than one version take turns. The others need a gym and nothing to go easy on.
     const turns = [...(profile.equipment === 'gym' && !profile.avoid?.length && day.others || []), day];
     const done = logs.filter(l => l.plan?.split === split.id && l.plan.day === dayId).length;
-    return buildSession(routine, { ...day, ...turns[done % turns.length] }, profile, now, comeback);
+    const names = turns.map((t, i) => ({ id: t.id && t !== day ? t.id : 'main', name: t.version || t.name })), at = Math.max(0, names.findIndex(n => n.id === T.pick?.[dayId]));
+    const n = T.pick?.[dayId] ? at : done % turns.length, key = names[n].id === 'main' ? dayId : dayId + ':' + names[n].id, edit = T.days?.[key] || E.days?.[key];
+    const w = edit ? fromEdit(routine, profile, day, key, edit, about) : buildSession(routine, { ...day, ...turns[n], id: dayId, name: day.name }, profile, now, comeback);
+    if (!edit) w.minutes = editMin(toEdit(w));
+    return { ...w, key, version: names[n].id, versions: names };
   }
+  const edit = T.days?.[dayId] || E.days?.[dayId];
+  if (edit) return fromEdit(routine, profile, day, dayId, edit, about);
   const seen = new Set(), exercises = [];
   for (const slot of day.slots) {
     const ex = pickExercise(routine, profile, slot.move);
@@ -123,12 +144,30 @@ export function buildWorkout(routine, profile, dayId, phase, logs = [], today) {
     let reps = slot.main && goal.mainReps && info.stepLb ? goal.mainReps : slot.reps;
     if (info.unit === 'seconds') reps = [20, 45]; else if (slot.move === 'plank') reps = [8, 12];
     const sets = Math.min(p.maxSets ?? 9, slot.sets + (slot.main ? p.extraMainSets : goal.extraAccessorySets || 0));
-    exercises.push({ ex, name: info.name, how: info.how, unit: info.unit, main: slot.main, sets,
+    exercises.push({ ex, move: slot.move, name: info.name, how: info.how, unit: info.unit, main: slot.main, sets, range: reps,
       restSec: slot.main && goal.mainRestSec || slot.restSec, target: nextTarget(routine, ex, reps, logs, { phase, comeback, current: profile.current?.[ex] }) });
   }
-  const seconds = exercises.reduce((n, e) => n + e.sets * (40 + e.restSec) + 60, ((day.warmupMinutes || 6) + (day.finishMinutes || 0)) * 60);
-  return { dayId, name: day.name, kind: 'lift', phase, comeback, say: p.say, repsLeft: p.repsLeft, warmup: day.warmup || routine.warmup,
-    minutes: Math.round(seconds / 300) * 5, cardioAfter: split.cardio?.afterLifting[comeback ? 'learn' : phase] || 0, finish: day.finish?.[now], warmupSteps: day.warmupSteps, finishSteps: day.finishSteps?.map(s => ({ ...s, dose: s.dose?.[now], timer: s.timer?.[now] })), exercises };
+  const w = { dayId, key: dayId, name: day.name, kind: 'lift', phase, comeback, say: p.say, repsLeft: p.repsLeft, warmup: day.warmup || routine.warmup,
+    cardioAfter: split.cardio?.afterLifting[comeback ? 'learn' : phase] || 0, finish: day.finish?.[now], warmupSteps: day.warmupSteps, finishSteps: day.finishSteps?.map(s => ({ ...s, dose: s.dose?.[now], timer: s.timer?.[now] })), exercises };
+  return { ...w, minutes: editMin(toEdit(w)) };
+}
+
+/** A workout from your own version of it. Sets and times stay exactly as you set them; only the weights keep moving. */
+function fromEdit(routine, profile, day, key, edit, { phase, comeback, logs }) {
+  const area = map => (profile.avoid || []).map(a => map?.[a]).find(Boolean), p = routine.phases[phase], on = (edit.items ? { items: edit.items } : edit);
+  const step = s => ({ ...s, name: area(s.gentle) || s.name, how: area(s.gentle) ? '' : s.how, dose: s.dose || stepText(s) });
+  const rows = part => (on[part] || []).filter(r => !r.off);
+  const base = { dayId: day.id, key, name: edit.name || day.name, kind: edit.kind || day.kind || 'lift', phase, comeback, edited: true, minutes: editMin(edit) };
+  if (edit.items) return { ...base, say: day.say || '', items: rows('items').map(step) };
+  const warm = rows('warm').map(step), finish = rows('finish').map(step), line = s => [s.name, s.dose || s.how].filter(Boolean).join(': ');
+  const exercises = rows('lifts').flatMap(l => {
+    // An exercise that came with the plan still follows your gear and anything to go easy on. One you picked stays.
+    const ex = l.move && routine.movements[l.move] ? pickExercise(routine, profile, l.move) : l.ex, info = routine.exercises[ex];
+    return info ? [{ ex, move: l.move, name: info.name, how: info.how, unit: info.unit, main: l.main, sets: l.sets, range: l.reps, restSec: l.restSec,
+      target: nextTarget(routine, ex, l.reps, logs, { phase, comeback, current: profile.current?.[ex] }) }] : [];
+  });
+  return { ...base, say: `Stop with ${p.repsLeft.join(' or ')} good reps left.`, repsLeft: p.repsLeft, warmup: warm.map(line), warmupSteps: warm,
+    finish: finish.map(line).join('. '), finishSteps: finish, cardioAfter: 0, exercises };
 }
 
 /** Dynamic, mobility and cardio days: a checklist rather than sets and weights. */

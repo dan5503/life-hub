@@ -7,7 +7,18 @@ const FIELDS={
   every:{label:'Each move',by:()=>15,min:15,max:900},
   work:{label:'Work before rest',by:()=>5,min:0,max:895,none:'Off'},
   between:{label:'Rest between rounds',by:()=>15,min:0,max:900,none:'None'},
-  lead:{label:'Get-ready countdown',by:()=>5,min:0,max:300,none:'None'}
+  lead:{label:'Get-ready countdown',by:()=>5,min:0,max:300,none:'None'},
+  // Workout days
+  tlead:{label:'Time',by:v=>v>120?60:15,min:15,max:7200,big:true},
+  first:{label:'Easy first',by:v=>v>120?60:30,min:0,max:3600,none:'None',big:true},
+  on:{label:'Hard',by:()=>5,min:5,max:900},
+  off:{label:'Easy',by:()=>5,min:0,max:900,none:'None'},
+  tsets:{label:'Times through',by:()=>1,min:1,max:10,count:true},
+  sets:{label:'Sets',by:()=>1,min:1,max:12,count:true},
+  lo:{label:'Reps, from',by:()=>1,min:1,max:300,count:true},
+  hi:{label:'Reps, to',by:()=>1,min:1,max:300,count:true},
+  restSec:{label:'Rest after each set',by:()=>15,min:0,max:900,none:'None'},
+  target:{label:'Minutes I have',by:()=>5,min:5,max:180,count:true}
 };
 const hold=(f,n)=>Math.min(f.max,Math.max(f.min,Math.round(n)));
 export const showTune=(k,v)=>{const f=FIELDS[k];return f.count?String(v):!v&&f.none?f.none:mmss(v)};
@@ -19,4 +30,4 @@ export const readTune=(k,text,old)=>{
   return hold(f,f.count?+n[1]:+n[1]*(n[2]==='m'||!n[2]&&f.big?60:1));
 };
 export const bumpTune=(k,v,dir)=>{if(k==='work'&&!v)return dir>0?40:0;const f=FIELDS[k],by=f.by(dir<0?v:v+1);return hold(f,dir>0?Math.floor(v/by)*by+by:Math.ceil(v/by)*by-by)};
-export const tuneRow=(k,v,label=FIELDS[k].label)=>`<div class="tune"><label for="t-${k}">${label}</label><button type="button" class="plain" data-tune="-1" aria-label="Less, ${label}">−</button><input id="t-${k}" data-k="${k}" autocomplete="off" ${FIELDS[k].count?'inputmode="numeric"':''} value="${showTune(k,v)}"><button type="button" class="plain" data-tune="1" aria-label="More, ${label}">+</button></div>`;
+export const tuneRow=(k,v,label=FIELDS[k].label,id='t-'+k)=>`<div class="tune"><label for="${id}">${label}</label><button type="button" class="plain" data-tune="-1" aria-label="Less, ${label}">−</button><input id="${id}" name="${id}" data-k="${k}" autocomplete="off" ${FIELDS[k].count?'inputmode="numeric"':''} value="${showTune(k,v)}"><button type="button" class="plain" data-tune="1" aria-label="More, ${label}">+</button></div>`;

@@ -201,7 +201,6 @@ code{font-size:14px;overflow-wrap:anywhere}
 .part .help>summary{padding:0;min-height:44px;font-size:15px}.part .help>div,.part .help .steps{margin-top:12px}
 code{white-space:pre-line}.steps .mailrow{width:100%;margin:0}.help ol.steps{padding-left:0;gap:20px}
 .steplist{margin:6px 0 0;padding-left:20px;display:grid;gap:8px;line-height:1.4}
-.emoms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}.emoms .card{display:grid;gap:8px;align-content:start;grid-template-rows:auto auto 1fr auto}
 #player{max-width:none;width:100%;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;background:var(--bg);transition:background .3s}
 #player[data-hard="1"]{background:#2a2210}
 #playerBody{height:100%}#playerBody>div{min-height:100%;display:grid;grid-template-rows:auto 1fr auto;gap:18px;max-width:640px;margin:auto;padding:calc(12px + env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px))}
@@ -233,3 +232,16 @@ code{white-space:pre-line}.steps .mailrow{width:100%;margin:0}.help ol.steps{pad
 .tune label{font-size:16px;font-weight:500;align-content:center!important}.tune button{padding:0;font-size:24px;min-height:48px}.tune input{min-height:48px;padding:0;text-align:center;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 @media(max-width:359px){.tune{grid-template-columns:minmax(0,1fr) 44px 60px 44px}}
 .pstick{position:sticky;bottom:0;background:var(--bg);padding-block:10px}
+.days,.wrows,.ptrim,.edweek{list-style:none;margin:0;padding:0}
+.days{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}.days li+li{border-top:1px solid var(--line)}
+.days button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:12px 16px;border-radius:0;white-space:normal}.days button>span:not(.dwhen,.pmin){flex:1;min-width:0}
+.days b,.days small,.edrow b,.edrow small,.ptrim b,.ptrim small,.edweek b,.edweek small{display:block;overflow-wrap:anywhere}.days small,.edrow small,.ptrim small,.edweek small{color:var(--soft);font-weight:400;line-height:1.35}
+.dwhen{flex:none;width:76px;color:var(--main2);font-weight:600;font-size:14px}.days [data-done] .dwhen,.days [data-done] b{color:var(--soft)}
+.pmin{flex:none;color:var(--soft);font-size:14px;font-weight:400;font-variant-numeric:tabular-nums}
+.wrows{margin-bottom:14px}.wrows li{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid var(--line)}.wrows b{font-weight:600;overflow-wrap:anywhere}.wrows span{color:var(--soft);text-align:right;max-width:55%}
+.ptrim .opt{padding:8px 0;border-bottom:1px solid var(--line)}.ptrim .opt>span:nth-of-type(1){flex:1}.ptrim .opt:has(input:not(:checked)) b{text-decoration:line-through;color:var(--soft)}
+#ed{display:grid;gap:14px}.edpart h3{color:var(--main2);font-size:16px;margin:6px 0}.edpart>.plain{margin-top:10px}
+.edrow{margin:0;border-top:1px solid var(--line)}.edrow summary{gap:12px;justify-content:space-between;padding:10px 0;list-style:none}.edrow summary::-webkit-details-marker{display:none}.edrow summary>span:first-child{flex:1;min-width:0}
+.edrow summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}.edrow[open]>summary::after{transform:rotate(225deg)}
+.edrow>div{display:grid;gap:10px;padding:2px 0 16px}.edrow .tune{border:0;padding:0}
+.edweek li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.edweek .row{flex:none;flex-wrap:nowrap;gap:6px}.edweek button{padding:0;width:44px}

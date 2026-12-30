@@ -1,5 +1,5 @@
 {
- "version": 6,
+ "version": 7,
  "updated": "2026-12-29",
  "weightUnit": "lb",
  "weekdayNumbers": "0 is Sunday, 6 is Saturday",
@@ -1306,7 +1306,7 @@
    "days": [
     {
      "id": "daily-lower-a",
-     "name": "Legs, squat day",
+     "name": "Legs",
      "slots": [
       {
        "move": "squat-2",
@@ -1375,7 +1375,7 @@
      ],
      "warmupSteps": [
       {
-       "name": "Row, 10 minutes",
+       "name": "Row",
        "how": "5 minutes easy, then 5 x 20 seconds at tempo with 40 seconds easy after each.",
        "timer": {
         "lead": 300,
@@ -1386,7 +1386,7 @@
        }
       },
       {
-       "name": "Mobility, 5 to 8 minutes",
+       "name": "Mobility",
        "how": "Hip flexor stretch, 90/90 hip switches, ankle rocks, deep squat hold.",
        "timer": {
         "lead": 360,
@@ -1413,7 +1413,7 @@
     },
     {
      "id": "daily-upper-a",
-     "name": "Push day",
+     "name": "Push",
      "slots": [
       {
        "move": "hex-bar",
@@ -1502,7 +1502,7 @@
      ],
      "warmupSteps": [
       {
-       "name": "Row, 10 minutes",
+       "name": "Row",
        "how": "5 minutes easy, then 5 x 20 seconds at tempo with 40 seconds easy after each.",
        "timer": {
         "lead": 300,
@@ -1513,7 +1513,7 @@
        }
       },
       {
-       "name": "Mobility, 5 to 8 minutes",
+       "name": "Mobility",
        "how": "Light T, Y and I raises, arm rotations, hip flexor stretch, ankle rocks.",
        "timer": {
         "lead": 360,
@@ -1569,6 +1569,7 @@
     {
      "id": "daily-dynamic",
      "name": "Dynamic",
+     "version": "Power circuit",
      "kind": "dynamic",
      "minutes": {
       "learn": 25,
@@ -1635,7 +1636,7 @@
        "gentle": {}
       },
       {
-       "name": "Intervals: 30 seconds hard, 60 seconds easy",
+       "name": "Intervals",
        "how": "Bike, rower, hill or fast feet on the spot.",
        "dose": {
         "learn": "4 rounds",
@@ -1644,7 +1645,7 @@
         "easy": "4 rounds"
        },
        "gentle": {
-        "knee": "Intervals on a bike or rower: 30 seconds hard, 60 seconds easy"
+        "knee": "Intervals on a bike or rower"
        },
        "interval": {
         "on": 30,
@@ -1655,7 +1656,8 @@
      ],
      "others": [
       {
-       "name": "Dynamic, kettlebell EMOM",
+       "id": "emom",
+       "version": "Kettlebell EMOM",
        "minutes": {
         "learn": 30,
         "build": 35,
@@ -1690,7 +1692,7 @@
     },
     {
      "id": "daily-upper-b",
-     "name": "Pull day",
+     "name": "Pull",
      "slots": [
       {
        "move": "hinge",
@@ -1769,7 +1771,7 @@
      ],
      "warmupSteps": [
       {
-       "name": "Row, 10 minutes",
+       "name": "Row",
        "how": "5 minutes easy, then 5 x 20 seconds at tempo with 40 seconds easy after each.",
        "timer": {
         "lead": 300,
@@ -1780,7 +1782,7 @@
        }
       },
       {
-       "name": "Mobility, 5 to 8 minutes",
+       "name": "Mobility",
        "how": "Light T, Y and I raises, then arm rotations.",
        "timer": {
         "lead": 360,
@@ -1845,7 +1847,7 @@
     },
     {
      "id": "daily-mobility",
-     "name": "Mobility and an easy walk",
+     "name": "Mobility and walk",
      "kind": "mobility",
      "minutes": {
       "learn": 35,
@@ -1960,7 +1962,7 @@
     },
     {
      "id": "daily-lower-b",
-     "name": "Heavy day: deadlift, bench, press",
+     "name": "Heavy lifts",
      "slots": [
       {
        "move": "deadlift",
@@ -2029,7 +2031,7 @@
      ],
      "warmupSteps": [
       {
-       "name": "Row, 10 minutes",
+       "name": "Row",
        "how": "5 minutes easy, then 5 x 20 seconds at tempo with 40 seconds easy after each.",
        "timer": {
         "lead": 300,
@@ -2040,7 +2042,7 @@
        }
       },
       {
-       "name": "Mobility, 5 to 8 minutes",
+       "name": "Mobility",
        "how": "Cat-cow, hip flexor stretch, 90/90 hip switches, upper back rotation.",
        "timer": {
         "lead": 360,
@@ -2054,7 +2056,7 @@
      ],
      "finishSteps": [
       {
-       "name": "Mobility, 5 minutes",
+       "name": "Mobility",
        "how": "Hip flexor stretch, upper back rotation, deep squat hold.",
        "timer": {
         "learn": {
@@ -2079,7 +2081,7 @@
     },
     {
      "id": "daily-cardio",
-     "name": "Steady cardio",
+     "name": "Cardio",
      "kind": "cardio",
      "minutes": {
       "learn": 30,
