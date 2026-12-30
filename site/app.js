@@ -594,13 +594,13 @@ const openLift=dayId=>{
 SHEETS.lift={get title(){return lift.workout.name},
   html:()=>{const w=lift.workout,end=`<div class="two">${field('minutes','Minutes (blank to use the clock)','','inputmode="numeric" autocomplete="off"')}${pick('effort','Effort','',[['','Skip'],['Easy','Easy'],['Steady','Steady'],['Hard','Hard']])}</div>`;
     if(w.items)return`<p>${esc(w.say)}</p>`+w.items.map((e,i)=>`<label class="ex" style="grid-template-columns:28px 1fr;gap:4px 12px;font-weight:400;font-size:16px"><input type="checkbox" class="box" name="did-${i}" value="1"><b>${esc(e.name)}</b><span class="soft" style="grid-column:2">${esc(e.dose)}${e.how?'. '+esc(e.how):''}</span></label>`).join('')+(w.kind==='cardio'?field('distance','Distance','','placeholder="3 mi" autocomplete="off"'):'')+end+area('note','How it went','','How you felt');
-    return`<p>${esc(w.say)}</p><details style="margin:0"><summary>Warm up first</summary><p class="soft">${w.warmup.map(esc).join('<br>')}</p></details>`
+    return`<p>${esc(w.say)}</p><details style="margin:0" open><summary>Warm up first</summary><ul class="steplist">${w.warmup.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`
     +w.exercises.map((e,i)=>`<section class="ex"><h3>${esc(e.name)}</h3><p>${esc(targetLine(e))}</p><p class="soft">${esc(e.target.why)}</p><details><summary>How to do it</summary><p class="soft">${esc(e.how)}</p></details>
       ${lastLine(e.ex)}
       ${Array.from({length:e.sets},(_,n)=>{const id=`${i}-${n}`,say=`${esc(e.name)}, set ${n+1}`;return`<div class="set"><span>Set ${n+1}</span><input name="lb-${id}" inputmode="decimal" autocomplete="off" aria-label="${say}, ${added(e.ex)?'added ':''}pounds" placeholder="${added(e.ex)?'+ lb':'lb'}" value="${e.target.lb??''}"><input name="reps-${id}" inputmode="numeric" autocomplete="off" aria-label="${say}, ${unitOf(e)}" placeholder="${unitOf(e)}" value="${likelyReps(e,n)}"><input type="checkbox" class="box" name="ok-${id}" value="1" aria-label="${say} done"></div>`}).join('')}
       <button type="button" class="plain" data-rest="${e.restSec}" data-label="Rest ${e.restSec} seconds">Rest ${e.restSec} seconds</button></section>`).join('')
     +(w.cardioAfter?`<p class="soft">Finish with ${w.cardioAfter} minutes of easy cardio.</p>`:'')
-    +(w.finish?`<p class="soft">${esc(w.finish)}</p>`:'')+end+area('note','How it went','','How you felt')},
+    +(w.finish?`<section class="ex"><h3>Finisher</h3><p>${esc(w.finish.replace(/^Finisher: ?/,'').replace(/^./,c=>c.toUpperCase()))}</p></section>`:'')+end+area('note','How it went','','How you felt')},
   save:async v=>{
     const sets=[];
     lift.workout.exercises?.forEach((e,i)=>{for(let n=0;n<e.sets;n++){const reps=v[`ok-${i}-${n}`]?Math.round(parseFloat(v[`reps-${i}-${n}`])||0):0;if(reps>0)sets.push({ex:e.ex,reps,lb:Math.max(0,parseFloat(v[`lb-${i}-${n}`])||0)})}});
