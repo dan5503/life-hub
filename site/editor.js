@@ -2,6 +2,7 @@
 // the app opens it in the sheet and saves what comes back.
 import {PARTS,cleanStep,editMin,liftText,readDose,rowMin,stepText,writeDose} from './custom.js';
 import {bumpTune,readTune,showTune,tuneRow} from './tune.js';
+import {pickAll} from './tap.js';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const HEAD={warm:'Warm-up',lifts:'Lifts',finish:'Finisher',items:'Steps'};
@@ -17,6 +18,8 @@ export function dayEditor({model,routine,exOf}){
   const text=(p,r)=>p==='lifts'?`${liftText(r,info(r)?.unit)}, ${r.restSec?showTune('restSec',r.restSec)+' rest':'no rest'}`:stepText(r);
   const kindOf=s=>s.emom?'emom':s.timer?(s.timer.rounds?'rounds':'time'):'sets';
   const box=(id,k,v,label)=>tuneRow(k,v,label,id);
+  // Always there and hidden when it doesn't apply, so changing a number never has to draw the row again.
+  const only=(on,key,inside)=>`<div data-if="${key}" ${on?'':'hidden'}>${inside}</div>`;
   const picker=(id,l)=>{
     const now=exOf(l),alike=[...new Set(Object.values(routine.movements).filter(x=>[x.gym,x.dumbbells,x.home].includes(now)).flatMap(x=>[x.gym,x.dumbbells,x.home,...Object.values(x.gentle||{})]))].filter(x=>x!==now&&routine.exercises[x]);
     const muscles=routine.exercises[now]?.muscles||[],near=Object.entries(routine.exercises).filter(([k,x])=>k!==now&&!alike.includes(k)&&x.muscles[0]&&x.muscles[0]===muscles[0]).map(([k])=>k),all=Object.entries(routine.exercises).map(([k,x])=>({k,name:x.name})).sort(byName);
@@ -28,8 +31,8 @@ export function dayEditor({model,routine,exOf}){
     if(p==='lifts'){const sec=info(r)?.unit==='seconds';return picker(id,r)+box(id+'-sets','sets',r.sets)+box(id+'-lo','lo',r.reps[0],sec?'Seconds, from':'Reps, from')+box(id+'-hi','hi',r.reps[1],sec?'Seconds, to':'Reps, to')+box(id+'-restSec','restSec',r.restSec)}
     const k=kindOf(r),d=readDose(r.dose),t=r.timer||{};
     return`<label>Name<input name="${id}-name" value="${esc(r.name)}" autocomplete="off" placeholder="Row"></label>`+(k==='emom'?'':`<label>How it runs<select name="${id}-kind">${option('time','For a set time',k==='time')}${option('rounds','Hard and easy rounds',k==='rounds')}${option('sets','Sets and reps',k==='sets')}</select></label>`)
-      +(k==='time'?box(id+'-tlead','tlead',t.lead):k==='rounds'?box(id+'-first','first',t.lead||0)+box(id+'-rounds','rounds',t.rounds)+box(id+'-on','on',t.on)+box(id+'-off','off',t.off)+box(id+'-tsets','tsets',t.sets||1)+((t.sets||1)>1?box(id+'-between','between',t.between||0,'Rest each time through'):'')
-      :k==='sets'?box(id+'-sets','sets',d.sets)+`<label>Each set<input name="${id}-amount" value="${esc(d.amount)}" autocomplete="off" placeholder="10 each side"></label>`+(d.sets>1?box(id+'-restSec','restSec',r.rest??60):'')
+      +(k==='time'?box(id+'-tlead','tlead',t.lead):k==='rounds'?box(id+'-first','first',t.lead||0)+box(id+'-rounds','rounds',t.rounds)+box(id+'-on','on',t.on)+box(id+'-off','off',t.off)+box(id+'-tsets','tsets',t.sets||1)+only((t.sets||1)>1,id+'-between',box(id+'-between','between',t.between||0,'Rest each time through'))
+      :k==='sets'?box(id+'-sets','sets',d.sets)+`<label>Each set<input name="${id}-amount" value="${esc(d.amount)}" autocomplete="off" placeholder="10 each side"></label>`+only(d.sets>1,id+'-restSec',box(id+'-restSec','restSec',r.rest??60))
       :box(id+'-warmSec','warmSec',r.emom.warmSec||0)+box(id+'-rounds','rounds',r.emom.rounds)+box(id+'-every','every',r.emom.every||60)+box(id+'-between','between',r.emom.between||0));
   };
   const row=(p,r,i,n)=>{const id=`${p}-${i}`;return`<details class="edrow" data-row="${id}" ${open.has(id)?'open':''}><summary><span><b>${esc(title(p,r))}</b><small>${esc(text(p,r))}</small></span><span class="pmin">${rowMin(p,r)} min</span></summary><div>${fields(p,r,id)}
@@ -56,7 +59,7 @@ export function dayEditor({model,routine,exOf}){
       if(k!==was){delete r.timer;delete r.dose;if(k==='time')r.timer={lead:300};else if(k==='rounds')r.timer={lead:0,rounds:6,on:30,off:30,say:'Hard'};else r.dose='3 sets of 10';return}
       if(k==='time')r.timer={...r.timer,lead:num('tlead',r.timer.lead)};
       else if(k==='rounds')r.timer={...r.timer,lead:num('first',r.timer.lead||0),rounds:num('rounds',r.timer.rounds),on:num('on',r.timer.on),off:num('off',r.timer.off),sets:num('tsets',r.timer.sets||1),between:num('between',r.timer.between||0)};
-      else if(at(id+'-amount')){const d=readDose(r.dose),sets=num('sets',d.sets);r.dose=writeDose({sets,word:d.word||(sets>1?'set':''),amount:val(id+'-amount').trim()});if(at(id+'-restSec'))r.rest=num('restSec',r.rest??60)}
+      else if(at(id+'-amount')){const d=readDose(r.dose),sets=num('sets',d.sets);r.dose=writeDose({sets,word:d.word||(sets>1?'set':''),amount:val(id+'-amount').trim()});if(sets>1&&at(id+'-restSec'))r.rest=num('restSec',r.rest??60)}
     });
   };
   const act=(what,id)=>{
@@ -79,8 +82,14 @@ export function dayEditor({model,routine,exOf}){
     if(!PARTS.some(p=>out[p]?.length)){const e=new Error('Add at least one thing to this workout first.');e.say=true;throw e}
     return{edit:out,mine};
   };
-  // Small redraws while you type, so the box you are in stays put.
-  const refresh=box=>{for(const p of parts())m[p].forEach((r,i)=>{const s=box.querySelector(`[data-row="${p}-${i}"]>summary`);if(!s)return;s.querySelector('b').textContent=title(p,r);s.querySelector('small').textContent=text(p,r);s.querySelector('.pmin').textContent=rowMin(p,r)+' min'});box.querySelector('#edMin b').textContent=`About ${editMin(m)} min`};
+  // Brings the page in line with the model without replacing anything, so no tap is lost and the box you are in stays put.
+  const refresh=box=>{
+    const t=document.createElement('template');t.innerHTML=html();const now=t.content,pair=(sel,key,job)=>{for(const el of box.querySelectorAll(sel)){const as=[...now.querySelectorAll(sel)].find(x=>key(x)===key(el));if(as)job(el,as)}};
+    pair('input[name]',x=>x.name,(el,as)=>{if(el.value!==as.value)el.value=as.value});
+    pair('[data-if]',x=>x.dataset.if,(el,as)=>{el.hidden=as.hidden});
+    pair('details[data-row]',x=>x.dataset.row,(el,as)=>{el.querySelector('summary').innerHTML=as.querySelector('summary').innerHTML});
+    box.querySelector('#edMin').innerHTML=now.querySelector('#edMin').innerHTML;
+  };
   return{html,read,act,result,refresh,open};
 }
 
@@ -112,8 +121,7 @@ export function wireEditor(box,getEditor,getForm){
     const ed=getEditor(),t=e.target;
     if(t.name==='weekAdd'){if(t.value){ed.act('add',t.value);redraw()}return}
     ed.read(getForm());
-    if(t.tagName==='SELECT'||/-(tsets|sets|lo|hi)$/.test(t.name)){mark();redraw()}
-    else{if(t.dataset.k)t.value=showTune(t.dataset.k,readTune(t.dataset.k,t.value,0));ed.refresh(box)}
+    if(t.tagName==='SELECT'){mark();redraw()}else ed.refresh(box);
   });
-  box.addEventListener('focusin',e=>{if(e.target.dataset.k)e.target.select()});
+  box.addEventListener('focusin',e=>{if(e.target.dataset.k)pickAll(e.target)});
 }

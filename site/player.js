@@ -3,6 +3,7 @@
 import {elapsed,emomParts,startOf,timerAt,timerParts,totalSec} from './steps.js';
 import {PARTS,editMin,rowMin,shorten} from './custom.js';
 import {bumpTune,readTune,showTune,tuneRow} from './tune.js';
+import {later,pickAll,pressing} from './tap.js';
 
 const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const $=id=>document.getElementById(id);
@@ -82,7 +83,7 @@ const how=s=>s.how?`<details class="phow"><summary>How to do it</summary><p>${es
 const setView=s=>`<p class="pwhere">Set ${s.n} of ${s.of}</p><h2 tabindex="-1">${esc(s.name)}</h2>
   <p class="soft">Aim for ${s.reps.join(' to ')} ${s.timed?'seconds':esc(s.unit)}. ${esc(s.why)}</p>
   <div class="two">${stepper('lb',P.o.added(s.ex)?'Added lb':'Weight, lb',P.values['lb-'+s.key]??'',P.o.stepLb(s.ex),'decimal')}${stepper('reps',s.timed?'Seconds':s.unit==='reps'?'Reps':s.unit[0].toUpperCase()+s.unit.slice(1),P.values['reps-'+s.key]??'',s.timed?5:1,'numeric')}</div>
-  ${s.timed?`<p class="pclock small" id="pClock" role="timer">0:00</p>`:''}${P.o.last(s.ex)}${how(s)}
+  ${s.timed?`<p class="pclock small" id="pClock" role="timer">0:00</p>`:''}${P.o.last(s.ex)}${how(s)}<p id="pErr" class="late" role="alert" hidden></p>
   <div class="pacts">${s.timed?`<button type="button" class="plain big" data-p="hold">${P.hold?'Stop':'Start the clock'}</button>`:''}<button type="button" class="primary big" data-p="set">${doneSet(s)?'Save this set':'Done with this set'}</button></div>`;
 const timerView=s=>{
   const parts=partsOf(s),fresh=!P.clock.base&&!P.clock.from;
@@ -115,7 +116,7 @@ const trimView=()=>{
   <div class="chips">${[20,30,45,60].filter(n=>n<full).map(n=>`<button type="button" data-p="fit" data-v="${n}" aria-pressed="${P.fit===n}">${n} min</button>`).join('')}<button type="button" data-p="fit" data-v="0" aria-pressed="${!P.fit&&!all.some(r=>r.off)}">Full, ${full} min</button></div>
   <div class="tunes">${tuneRow('target',P.fit||Math.min(full,min))}</div>
   <ul class="ptrim">${PARTS.map(p=>(e[p]||[]).map((r,i)=>(!i&&heads[p]?`<li class="phead">${heads[p]}</li>`:'')+`<li><label class="opt"><input type="checkbox" class="box" data-part="${p}" data-i="${i}" ${r.off?'':'checked'} ${all.length<2?'disabled':''}><span><b>${esc(P.o.trim.name(p,r))}</b><small>${esc(P.o.trim.text(p,r))}</small></span><span class="pmin">${rowMin(p,r)} min</span></label></li>`).join('')).join('')}</ul>
-  <div class="pacts pstick"><button type="button" class="primary big" data-p="useTrim" ${all.some(r=>!r.off)?'':'disabled'}>Use this today (${min} min)</button><button type="button" class="plain" data-p="all">Never mind</button></div>`;
+  <div class="pacts pstick"><button type="button" class="primary big" data-p="useTrim" ${all.some(r=>!r.off)?'':'disabled'}>Use this (${min} min)</button><button type="button" class="plain" data-p="all">Never mind</button></div>`;
 };
 const stay=job=>{const y=$('player').scrollTop;job();$('player').scrollTop=y};
 const stateNow=()=>P.began?{values:{...P.values},passed:[...P.passed],steps:P.steps,began:P.began}:null;
@@ -144,7 +145,7 @@ const tick=()=>{
   if(!P||P.view!=='step')return;
   if(P.rest){
     const left=Math.ceil((P.rest.until-Date.now())/1000);
-    if(left<=0){P.rest=null;tone.go();show('step');return}
+    if(left<=0){if(pressing())return;P.rest=null;tone.go();show('step');return}
     say('pClock',mmss(left));$('pBar').style.width=Math.min(100,left/P.rest.total*100)+'%';
     if(left<=3)hear('rest'+left,tone.soon);
     return;
@@ -188,7 +189,7 @@ const setOpt=(k,v)=>{
   P.opt={...P.opt,[k]:v};const o=optOf(step());
   if(o.work&&o.work>=o.every)P.opt.work=k==='work'?o.every-5:0;
   for(const el of $('player').querySelectorAll('[data-k]'))if(el.id.startsWith('t-'))el.value=showTune(el.dataset.k,optOf(step())[el.dataset.k]);
-  if($('pStart'))$('pStart').textContent=startText(partsOf(step()));keep();tick();
+  later('start',()=>{if(P&&$('pStart'))$('pStart').textContent=startText(partsOf(step()))});keep();tick();
 };
 const setTarget=n=>DO.fit({dataset:{v:n>=editMin(P.o.trim.full)?0:n}});
 const DO={
@@ -200,7 +201,7 @@ const DO={
   list:()=>{const o=P.o;shut();o.list()},
   set:()=>{
     const s=step();if(P.hold){P.hold=0}readSet();
-    if(!(parseFloat(P.values['reps-'+s.key])>0)){$('p-reps').focus();return}
+    if(!(parseFloat(P.values['reps-'+s.key])>0)){$('pErr').textContent=`Fill in the ${s.timed?'seconds':'reps'} first, or skip this step.`;$('pErr').hidden=false;$('p-reps').value='';$('p-reps').focus();return}
     P.values['ok-'+s.key]='1';
     // The same weight carries to the sets still to come.
     for(const o of P.steps)if(o.key&&o.i===s.i&&o.n>s.n&&!doneSet(o))P.values['lb-'+o.key]=P.values['lb-'+s.key];
@@ -224,7 +225,7 @@ const DO={
   longer:()=>DO.restBy(15),shorter:()=>DO.restBy(-15),
   restBy:n=>{const s=P.steps[P.i-1],to=Math.max(5,P.rest.total+n);P.rest.until+=(to-P.rest.total)*1000;P.rest.total=to;if(s)P.rests[s.name]=to;keep();tick()},
   trim:()=>{P.trim=JSON.parse(JSON.stringify(P.o.trim.now));P.fit=0;P.view='trim';draw()},
-  fit:b=>{const n=+b.dataset.v;P.fit=n;P.trim=n?shorten(P.o.trim.full,n):JSON.parse(JSON.stringify(P.o.trim.full));stay(draw)},
+  fit:b=>{const n=+b.dataset.v;P.fit=n;P.trim=n?shorten(P.o.trim.full,n):JSON.parse(JSON.stringify(P.o.trim.full));later('trim',()=>{if(P?.view==='trim')stay(draw)})},
   useTrim:()=>{const o=P.o,e=P.trim,st=stateNow(),full=JSON.stringify(e)===JSON.stringify(o.trim.full);shut();o.useToday(full?null:e,st)},
   edit:()=>{const o=P.o,st=stateNow();keep();shut();(o.edit||o.editEmom)(st)},
   pick:b=>{const o=P.o;shut();o.pick(b.dataset.v)},
@@ -260,7 +261,8 @@ export const wirePlayer=()=>{
     if(P&&e.target.dataset.part){const{part,i}=e.target.dataset,r=P.trim[part][i];if(e.target.checked)delete r.off;else r.off=true;stay(draw);return}
     if(P&&e.target.id==='t-target')return setTarget(readTune('target',e.target.value,editMin(P.trim)));
     const k=e.target.id?.startsWith('t-')&&e.target.dataset.k;if(k&&P)setOpt(k,readTune(k,e.target.value,optOf(step())[k]))});
-  $('player').addEventListener('focusin',e=>{if(e.target.id?.startsWith('t-'))e.target.select()});
+  $('player').addEventListener('focusin',e=>{if(e.target.matches('.tune input,.pnum input'))pickAll(e.target)});
   $('player').addEventListener('input',e=>{if(e.target.dataset.part||e.target.id?.startsWith('t-'))return;readSet();readEnd();keep()});
+  $('player').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.target.blur()}); // return puts the keyboard away
   $('player').addEventListener('cancel',e=>{e.preventDefault();closePlayer()});
 };

@@ -3,6 +3,7 @@ import {openPlayer,wirePlayer} from './player.js';
 import {PARTS,carry,editMin,emomSec,liftText,stepText,toEdit} from './custom.js';
 import {dayEditor,weekEditor,wireEditor} from './editor.js';
 import {suggestToday,buildWorkout,getSplit,pickExercise,roundOf,liftHistory} from './routine.js';
+import {later,pickAll} from './tap.js';
 import {openDb,sb,callHub,callMail,callHealth,callPhone,HUB_URL} from './store.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -57,7 +58,7 @@ const failed=()=>toast("That didn't save. Check your connection and try again.")
 const connect=()=>{
   db=openDb(NAMES,on=>status(on?'':"You're offline. What you see may be out of date, and changes won't save."));
   for(const name of NAMES)db.collection(name).onSnapshot(snap=>{
-    data[name]=snap.docs.map(d=>({...d.data(),id:d.id}));ready[name]=true;render(name);
+    data[name]=snap.docs.map(d=>({...d.data(),id:d.id}));ready[name]=true;later(name,()=>render(name));
   });
 };
 
@@ -71,7 +72,8 @@ const toast=(text,undo,label='Undo')=>{
   $('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,undo?8000:4500);
 };
 
-document.addEventListener('close',()=>document.body.append($('toast')),true);
+// A sheet that closes hands the message to whatever is on top now.
+document.addEventListener('close',()=>{const host=document.querySelector('dialog[open]')||document.body;if($('toast').parentNode!==host)host.append($('toast'))},true);
 
 /* ---------- quick add: finds a day and a time in plain words ---------- */
 const WEEK=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
@@ -273,6 +275,19 @@ const go=name=>{
 };
 addEventListener('hashchange',()=>{if(/^#(setup|reset)=/.test(location.hash)){location.reload();return}if(openFrom(location.hash.slice(1)))return;go(location.hash.slice(1));scrollTo(0,0)});
 
+/* ---------- the on-screen keyboard ---------- */
+// An iPhone lays the keyboard over the page instead of making room for it, which hides Save. This lifts what is open above it.
+const roomForKeys=()=>{
+  const v=visualViewport,typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName),gap=!typing||v.scale>1.01?0:Math.round(Math.max(innerHeight,document.documentElement.clientHeight)-v.height-v.offsetTop);
+  const was=document.documentElement.style.getPropertyValue('--keys'),now=gap>120?gap+'px':'0px';
+  if(was===now)return;
+  document.documentElement.style.setProperty('--keys',now);
+  if(gap>120)document.activeElement.scrollIntoView({block:'nearest'});
+};
+if(window.visualViewport)for(const ev of['resize','scroll'])visualViewport.addEventListener(ev,roomForKeys);
+addEventListener('scroll',()=>document.documentElement.classList.toggle('moved',scrollY>8),{passive:true});
+document.addEventListener('touchstart',()=>{},{passive:true}); // iPhones show a button as pressed only when something listens for touches
+
 /* ---------- the sheet for adding and editing ---------- */
 const field=(k,l,v,attrs='')=>`<label for="f-${k}">${l}<input id="f-${k}" name="${k}" value="${esc(v)}" ${attrs}></label>`;
 const area=(k,l,v,p='')=>`<label for="f-${k}">${l}<textarea id="f-${k}" name="${k}" placeholder="${p}">${esc(v)}</textarea></label>`;
@@ -307,7 +322,7 @@ const openSheet=(kind,id,draft,restored)=>{
   const s=SHEETS[kind],x={...(id&&find(kind,id)||{}),...(draft||{})};
   if(id&&!find(kind,id)&&!draft)return;
   sheet={kind,id,orig:id?{...find(kind,id)}:{}};
-  $('form').innerHTML=`<h2 id="sheetTitle">${s.title||(id?'Edit ':'New ')+s.name}</h2>${s.html(x)}${s.below?.()||''}<p id="err" role="alert" hidden></p><div class="acts"><button class="primary" id="save">Save</button>${s.extra?.()||''}<button type="button" class="plain" id="cancel">Cancel</button>${id?'<button type="button" class="plain late" id="del">Delete</button>':''}</div>`;
+  $('form').innerHTML=`<h2 id="sheetTitle" tabindex="-1" autofocus>${s.title||(id?'Edit ':'New ')+s.name}</h2>${s.html(x)}${s.below?.()||''}<div class="acts"><p id="err" role="alert" hidden></p><button class="primary" id="save">Save</button>${s.extra?.()||''}<button type="button" class="plain" id="cancel">Cancel</button>${id?'<button type="button" class="plain late" id="del">Delete</button>':''}</div>`;
   was=JSON.stringify(restored?{}:values());
   if(!$('sheet').open)$('sheet').showModal();
   if(!id&&(s.focus||s.need))$('f-'+(s.focus||s.need)).focus();
@@ -316,12 +331,15 @@ const closeSheet=()=>{sheet=null;stopRest();$('sheet').close();$('form').innerHT
 const tryClose=()=>{
   const c=$('cancel');
   const dirty=sheet?.kind==='settings'?Object.values(values()).some(v=>typeof v==='string'&&v):JSON.stringify(values())!==was; // Settings fills in as it loads, so only typed text counts
-  if(dirty&&!c.dataset.sure){c.dataset.sure='1';c.textContent='Discard changes';return}
+  if(dirty&&!c.dataset.sure){c.dataset.sure='1';c.textContent='Discard changes';complain("Your changes aren't saved yet.");return}
   closeSheet();
 };
 $('adder').addEventListener('click',e=>{if(e.target===$('adder'))$('adder').close()});
+// In the long workout forms, return puts the keyboard away instead of saving everything.
+$('form').addEventListener('focusin',e=>{if(e.target.matches('.set input'))pickAll(e.target)});
+$('form').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&['day','week','lift'].includes(sheet?.kind)){e.preventDefault();e.target.blur()}});
 $('sheet').addEventListener('cancel',e=>{e.preventDefault();tryClose()});
-const complain=t=>{$('err').textContent=t;$('err').hidden=false;$('err').scrollIntoView({block:'nearest'})};
+const complain=t=>{$('err').textContent=t;$('err').hidden=false};
 const readWorkouts=text=>text.split('\n').map(l=>{
   const p=l.replace(/^[\s\-*•|]+/,'').split(/[,|\t]/).map(s=>s.trim());
   return okDay(p[0])&&p[2]?{type:p[2],date:p[0],time:/^\d\d:\d\d$/.test(p[1])?p[1]:'',minutes:Math.round(parseFloat(p[3])||0),distance:p[4]||'',effort:'',note:'',source:'watch',created:Date.now()}:null}).filter(Boolean);
@@ -394,7 +412,7 @@ const finish=async id=>{
 };
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-  if(d.tab){location.hash!=='#'+d.tab?location.hash=d.tab:scrollTo(0,0);if(tab!==d.tab)go(d.tab)}
+  if(d.tab){if(d.tab==='plan'&&planTab!=='next'&&!b.closest('nav')){planTab='next';drawPlan()}location.hash!=='#'+d.tab?location.hash=d.tab:scrollTo(0,0);if(tab!==d.tab)go(d.tab)}
   else if(d.done)finish(d.done);
   else if(d.new==='settings')openSettings(d.at)
   else if(d.lift!==undefined)openLift(d.lift);
@@ -514,7 +532,7 @@ const drawRoutine=()=>{
   const ask=hit?`<div class="card row between" style="margin-top:18px"><p style="flex:1 1 200px"><b>${esc(done.type)}, ${+done.minutes} min, from your Watch</b>${done.time?', '+esc(fmtTime(done.time)):''}<br><span class="soft">${hit.open?'Which session was it?':`Count it as ${esc(hit.name.toLowerCase())} in your round?`}</span></p>${hit.open?`<select id="whichDay" aria-label="Which session was it?"><option value="">Choose a session</option>${hit.open.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</select>`:''}<div class="row"><button class="primary" data-act="count" data-id="${esc(hit.id)}">Count it</button><button class="plain" data-act="extra" data-id="${esc(hit.id)}">No, it's extra</button></div></div>`:'';
   $('routine').innerHTML=ask+`<div class="card" style="margin-top:18px"><h2 style="margin:0">${esc(big)}</h2><p class="soft" style="margin:4px 0 12px">${esc(small)}</p>
     <ul class="wrows">${(going?rowsOf(going):s.kind==='done'?[]:rowsOf(s.workout)).map(([n,t])=>`<li><b>${esc(n)}</b><span>${esc(t)}</span></li>`).join('')}</ul>
-    <div class="row">${start}${draft||s.kind==='done'?'':'<button class="plain" data-act="short">Short on time?</button><button class="plain" data-act="editDay">Edit</button>'}</div></div>
+    <div class="row begin">${start}${draft||s.kind==='done'?'':'<button class="plain" data-act="short">Short on time?</button><button class="plain" data-act="editDay">Edit</button>'}</div></div>
     ${s.round?`<div class="row between"><h2>Your days</h2><button class="plain" data-act="week" style="margin:20px 0 10px">Change days</button></div>
     <ul class="days">${dayRows(s,split).map(d=>`<li><button data-lift="${esc(d.id)}" ${d.done?'data-done':''}><span class="dwhen">${esc(d.when)}</span><span><b>${esc(d.name)}</b>${d.done?'':`<small>${esc(d.gist)}</small>`}</span>${d.done?'':`<span class="pmin">${d.min} min</span>`}</button></li>`).join('')}</ul>
     <p class="soft" style="margin-top:8px">Do them in any order. A day you miss just moves to the next one.</p>`
@@ -784,7 +802,9 @@ let roughTimer=0,roughList=[];
 const roughEnd=()=>{clearTimeout(roughTimer);if($('rough').open)$('rough').close();$('roughBody').innerHTML=''};
 const roughNext=()=>{
   clearTimeout(roughTimer);
-  if(!roughList.length)roughList=(data.calm.length?data.calm.map(x=>x.text):[...IDEAS]).map(t=>[Math.random(),t]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  // Your own list first, then the ideas, so there is always another one to show.
+  const mix=l=>l.map(t=>[Math.random(),t]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]),own=data.calm.map(x=>x.text);
+  if(!roughList.length)roughList=[...mix(own),...mix(IDEAS.filter(i=>!own.includes(i)))];
   $('roughBody').innerHTML=`<p class="soft">One thing that can help</p><h2>${esc(roughList.shift())}</h2><div class="row" style="justify-content:center"><button class="primary" data-act="roughDo">I'll do this</button><button class="plain" data-act="roughNext">Show me another</button></div>`;
 };
 const roughStart=()=>{
