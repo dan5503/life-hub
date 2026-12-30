@@ -1,5 +1,5 @@
 // Keeps the app's own files for opening offline, and shows alerts. Saved things are never stored here.
-const CACHE='lifehub-6';
+const CACHE='lifehub-7';
 const FILES=['./','app.css','app.js','store.js','routine.js','routine.json','steps.js','player.js','tune.js','custom.js','editor.js','vendor/supabase.js','manifest.webmanifest','icons/192.png'];
 addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>skipWaiting())));
 addEventListener('activate',e=>e.waitUntil((async()=>{

@@ -507,13 +507,13 @@ const drawRoutine=()=>{
   plan();drawLifts();drawEmoms();
   if(!ROUTINE||!ready.routine||!ready.workouts)return;
   const p=plan();
-  const s=suggestion(),[big,small]=headline(s),split=getSplit(ROUTINE,p),draft=readDraft();
+  const s=suggestion(),split=getSplit(ROUTINE,p),draft=readDraft(),going=draft&&(draft.w||buildDay(draft.dayId,p)),[big,small]=going?['Under way: '+going.name,`About ${going.minutes} min in all`]:headline(s);
   const start=draft?`<button class="primary" data-lift="${esc(draft.dayId)}">Continue workout</button>`:s.kind===s.workout.kind&&(s.round||p.startDate<=today())?'<button class="primary" data-lift="">Start workout</button>':`<button class="plain" data-lift="">${s.kind==='done'?'See the next one':'Do it today'}</button>`;
   $('trainToday').innerHTML=`<p style="margin:14px 0 10px"><b>${esc(big)}</b></p><div class="row">${start}</div>`;
   const [hit]=waiting(),done=hit&&find('workouts',hit.id);
   const ask=hit?`<div class="card row between" style="margin-top:18px"><p style="flex:1 1 200px"><b>${esc(done.type)}, ${+done.minutes} min, from your Watch</b>${done.time?', '+esc(fmtTime(done.time)):''}<br><span class="soft">${hit.open?'Which session was it?':`Count it as ${esc(hit.name.toLowerCase())} in your round?`}</span></p>${hit.open?`<select id="whichDay" aria-label="Which session was it?"><option value="">Choose a session</option>${hit.open.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</select>`:''}<div class="row"><button class="primary" data-act="count" data-id="${esc(hit.id)}">Count it</button><button class="plain" data-act="extra" data-id="${esc(hit.id)}">No, it's extra</button></div></div>`:'';
   $('routine').innerHTML=ask+`<div class="card" style="margin-top:18px"><h2 style="margin:0">${esc(big)}</h2><p class="soft" style="margin:4px 0 12px">${esc(small)}</p>
-    <ul class="wrows">${(s.kind==='done'?[]:rowsOf(s.workout)).map(([n,t])=>`<li><b>${esc(n)}</b><span>${esc(t)}</span></li>`).join('')}</ul>
+    <ul class="wrows">${(going?rowsOf(going):s.kind==='done'?[]:rowsOf(s.workout)).map(([n,t])=>`<li><b>${esc(n)}</b><span>${esc(t)}</span></li>`).join('')}</ul>
     <div class="row">${start}${draft||s.kind==='done'?'':'<button class="plain" data-act="short">Short on time?</button><button class="plain" data-act="editDay">Edit</button>'}</div></div>
     ${s.round?`<div class="row between"><h2>Your days</h2><button class="plain" data-act="week" style="margin:20px 0 10px">Change days</button></div>
     <ul class="days">${dayRows(s,split).map(d=>`<li><button data-lift="${esc(d.id)}" ${d.done?'data-done':''}><span class="dwhen">${esc(d.when)}</span><span><b>${esc(d.name)}</b>${d.done?'':`<small>${esc(d.gist)}</small>`}</span>${d.done?'':`<span class="pmin">${d.min} min</span>`}</button></li>`).join('')}</ul>
