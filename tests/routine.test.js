@@ -104,9 +104,16 @@ test('pull day follows the board, and every lifting day has its shape', () => {
   assert.match(buildWorkout(R, D7, 'daily-upper-b', 'easy').finish, /relaxed/);
   for (const d of R.splits[0].days.filter(d => d.slots)) { const w = buildWorkout(R, D7, d.id, 'push'); assert.match(w.warmup[0], /Row 10/); assert.ok(w.finish && w.minutes <= 80, d.id + w.minutes); }
   assert.match(buildWorkout(R, P, 'full-3-a', 'build').warmup[0], /walking/);
+  assert.deepEqual(buildWorkout(R, D7, 'daily-upper-a', 'build').exercises.map(e => e.ex), ['hex-bar-deadlift', 'dumbbell-bench', 'walking-lunge', 'arnold-press', 'two-way-calf-raise', 'incline-press', 'overhead-extension']);
+});
+test('the dynamic day takes turns between the EMOM and the power circuit', () => {
+  const go = (n, p = D7) => buildWorkout(R, p, 'daily-dynamic', 'build', Array.from({ length: n }, (_, i) => ({ date: '2027-01-0' + (i + 1), plan: { split: 'daily-7', day: 'daily-dynamic', phase: 'build' }, sets: [] })));
+  assert.deepEqual([0, 1, 2].map(n => !!go(n).items.at(-1).emom), [true, false, true]);
+  assert.deepEqual([go(0).items.at(-1).emom.rounds, go(0).items.at(-1).emom.moves.length, go(0).dayId], [3, 7, 'daily-dynamic']);
+  assert.equal(go(0, { ...D7, equipment: 'home' }).items.some(i => i.emom), false);
 });
 test('a recent set gives a sensible first weight', () => {
-  const w = buildWorkout(R, { ...D7, current: { 'barbell-bench': { lb: 185, reps: 5 } } }, 'daily-upper-a', 'build');
+  const w = buildWorkout(R, { ...D7, current: { 'barbell-bench': { lb: 185, reps: 5 } } }, 'daily-lower-b', 'build');
   assert.equal(w.exercises.find(e => e.ex === 'barbell-bench').target.lb, 155); // max about 216, set up for 8 with 3 to spare
 });
 test('pull-ups go from bodyweight to added weight', () => {

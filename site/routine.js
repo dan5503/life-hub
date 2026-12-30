@@ -107,8 +107,13 @@ export function buildWorkout(routine, profile, dayId, phase, logs = [], today) {
   const split = getSplit(routine, profile), day = split.days.find(d => d.id === dayId);
   const goal = routine.goals[profile.goal], last = today && lifted(logs, today)[0];
   const comeback = !!last && daysBetween(last.date, today) >= routine.rules.comebackAfterDays;
-  const p = routine.phases[comeback ? 'learn' : phase];
-  if (day.items) return buildSession(day, profile, comeback ? 'learn' : phase, comeback);
+  const now = comeback ? 'learn' : phase, p = routine.phases[now];
+  if (day.items) {
+    // Days with more than one version take turns. The others need a gym and nothing to go easy on.
+    const turns = [...(profile.equipment === 'gym' && !profile.avoid?.length && day.others || []), day];
+    const done = logs.filter(l => l.plan?.split === split.id && l.plan.day === dayId).length;
+    return buildSession(routine, { ...day, ...turns[done % turns.length] }, profile, now, comeback);
+  }
   const seen = new Set(), exercises = [];
   for (const slot of day.slots) {
     const ex = pickExercise(routine, profile, slot.move);
@@ -123,15 +128,16 @@ export function buildWorkout(routine, profile, dayId, phase, logs = [], today) {
   }
   const seconds = exercises.reduce((n, e) => n + e.sets * (40 + e.restSec) + 60, ((day.warmupMinutes || 6) + (day.finishMinutes || 0)) * 60);
   return { dayId, name: day.name, kind: 'lift', phase, comeback, say: p.say, repsLeft: p.repsLeft, warmup: day.warmup || routine.warmup,
-    minutes: Math.round(seconds / 300) * 5, cardioAfter: split.cardio?.afterLifting[comeback ? 'learn' : phase] || 0, finish: day.finish?.[comeback ? 'learn' : phase], exercises };
+    minutes: Math.round(seconds / 300) * 5, cardioAfter: split.cardio?.afterLifting[comeback ? 'learn' : phase] || 0, finish: day.finish?.[now], warmupSteps: day.warmupSteps, finishSteps: day.finishSteps?.map(s => ({ ...s, dose: s.dose?.[now], timer: s.timer?.[now] })), exercises };
 }
 
 /** Dynamic, mobility and cardio days: a checklist rather than sets and weights. */
-function buildSession(day, profile, phase, comeback) {
+function buildSession(routine, day, profile, phase, comeback) {
   const items = day.items.map(i => {
     const area = (profile.avoid || []).find(a => i.gentle[a]);
     const name = area ? i.gentle[area] : i[profile.equipment] || i.name;
-    return { name, how: name === i.name ? i.how : '', dose: i.dose[phase] };
+    return { name, how: name === i.name ? i.how : '', dose: i.dose[phase], timer: i.timer, interval: i.interval,
+      emom: i.emom && { ...routine.emoms.find(e => e.id === i.emom.id), rounds: i.emom.rounds[phase] } };
   });
   return { dayId: day.id, name: day.name, kind: day.kind, phase, comeback, say: day.say, minutes: day.minutes[phase], items };
 }

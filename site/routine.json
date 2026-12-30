@@ -1,5 +1,5 @@
 {
- "version": 4,
+ "version": 5,
  "updated": "2026-12-29",
  "weightUnit": "lb",
  "weekdayNumbers": "0 is Sunday, 6 is Saturday",
@@ -944,6 +944,61 @@
    "stepLb": 5,
    "how": "One set is all three ways in a row: palms up, palms facing in, then palms down. Log the reps you got each way."
   },
+  "hex-bar-deadlift": {
+   "name": "Hex bar deadlift with band",
+   "equipment": "gym",
+   "muscles": [
+    "quads",
+    "glutes",
+    "hamstrings"
+   ],
+   "helps": [
+    "back",
+    "core"
+   ],
+   "unit": "reps",
+   "stepLb": 10,
+   "how": "Band looped over the bar and under your feet. Stand in the middle, brace, push the floor away and stand tall against the band. Log the plates and bar, not the band."
+  },
+  "walking-lunge": {
+   "name": "Walking lunge",
+   "equipment": "dumbbells",
+   "muscles": [
+    "quads",
+    "glutes"
+   ],
+   "helps": [
+    "hamstrings"
+   ],
+   "unit": "reps each side",
+   "stepLb": 5,
+   "how": "Step forward, drop the back knee straight down, drive through the front foot into the next step."
+  },
+  "arnold-press": {
+   "name": "Standing Arnold press",
+   "equipment": "dumbbells",
+   "muscles": [
+    "shoulders"
+   ],
+   "helps": [
+    "triceps",
+    "core"
+   ],
+   "unit": "reps",
+   "stepLb": 5,
+   "how": "Start with palms facing you, turn them out as you press up, turn them back on the way down."
+  },
+  "two-way-calf-raise": {
+   "name": "Calf raise, standing then bent knee",
+   "equipment": "dumbbells",
+   "muscles": [
+    "calves"
+   ],
+   "helps": [],
+   "unit": "reps each way",
+   "stepLb": 5,
+   "how": "One set is both ways in a row: legs straight, then knees bent. Pause at the top. Log the reps you got each way."
+  },
   "dead-bug": {
    "name": "Dead bug",
    "equipment": "home",
@@ -1171,6 +1226,59 @@
    "home": "band-curl",
    "gentle": {}
   },
+  "hex-bar": {
+   "label": "Hex bar",
+   "gym": "hex-bar-deadlift",
+   "dumbbells": "romanian-deadlift",
+   "home": "single-leg-rdl",
+   "gentle": {
+    "back": "glute-bridge"
+   },
+   "starter": "romanian-deadlift"
+  },
+  "flat-dumbbells": {
+   "label": "Flat dumbbell press",
+   "gym": "dumbbell-bench",
+   "dumbbells": "dumbbell-bench",
+   "home": "push-up",
+   "gentle": {
+    "shoulder": "neutral-press"
+   }
+  },
+  "walking-lunge": {
+   "label": "Walking lunge",
+   "gym": "walking-lunge",
+   "dumbbells": "walking-lunge",
+   "home": "reverse-lunge",
+   "gentle": {
+    "knee": "step-up"
+   }
+  },
+  "arnold": {
+   "label": "Arnold press",
+   "gym": "arnold-press",
+   "dumbbells": "arnold-press",
+   "home": "pike-push-up",
+   "gentle": {
+    "shoulder": "band-pull-apart"
+   }
+  },
+  "calves-2": {
+   "label": "Calf raise, two ways",
+   "gym": "two-way-calf-raise",
+   "dumbbells": "two-way-calf-raise",
+   "home": "calf-raise",
+   "gentle": {}
+  },
+  "triceps-ext": {
+   "label": "Triceps extension",
+   "gym": "overhead-extension",
+   "dumbbells": "overhead-extension",
+   "home": "close-push-up",
+   "gentle": {
+    "shoulder": "triceps-pushdown"
+   }
+  },
   "plank": {
    "label": "Plank",
    "gym": "plank",
@@ -1264,6 +1372,43 @@
       "Mobility, 5 to 8 minutes: hip flexor stretch, 90/90 hip switches, ankle rocks, deep squat hold",
       "One or two lighter sets before your first big lift",
       "Short on time? Row 5 minutes and skip the finisher"
+     ],
+     "warmupSteps": [
+      {
+       "name": "Row, 10 minutes",
+       "how": "5 minutes easy, then 5 x 20 seconds at tempo with 40 seconds easy after each.",
+       "timer": {
+        "lead": 300,
+        "rounds": 5,
+        "on": 20,
+        "off": 40,
+        "say": "Tempo"
+       }
+      },
+      {
+       "name": "Mobility, 5 to 8 minutes",
+       "how": "Hip flexor stretch, 90/90 hip switches, ankle rocks, deep squat hold.",
+       "timer": {
+        "lead": 360,
+        "say": "Keep moving"
+       }
+      },
+      {
+       "name": "Lighter sets",
+       "how": "One or two lighter sets of your first big lift."
+      }
+     ],
+     "finishSteps": [
+      {
+       "name": "Farmer carry",
+       "how": "Heavy weights at your sides, tall posture, steady steps.",
+       "dose": {
+        "learn": "2 walks of 40 steps",
+        "build": "4 walks of 40 steps",
+        "push": "5 walks of 40 steps",
+        "easy": "2 walks of 40 steps"
+       }
+      }
      ]
     },
     {
@@ -1271,27 +1416,17 @@
      "name": "Push day",
      "slots": [
       {
-       "move": "chest",
-       "main": true,
-       "sets": 4,
-       "reps": [
-        5,
-        8
-       ],
-       "restSec": 150
-      },
-      {
-       "move": "press",
+       "move": "hex-bar",
        "main": true,
        "sets": 3,
        "reps": [
         5,
         8
        ],
-       "restSec": 150
+       "restSec": 120
       },
       {
-       "move": "incline-dumbbells",
+       "move": "flat-dumbbells",
        "main": true,
        "sets": 3,
        "reps": [
@@ -1301,19 +1436,49 @@
        "restSec": 120
       },
       {
-       "move": "side-shoulders",
+       "move": "walking-lunge",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "arnold",
        "main": false,
        "sets": 3,
        "reps": [
-        12,
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "calves-2",
+       "main": false,
+       "sets": 2,
+       "reps": [
+        10,
         15
        ],
        "restSec": 75
       },
       {
-       "move": "triceps",
+       "move": "incline-dumbbells",
        "main": false,
-       "sets": 3,
+       "sets": 2,
+       "reps": [
+        8,
+        12
+       ],
+       "restSec": 75
+      },
+      {
+       "move": "triceps-ext",
+       "main": false,
+       "sets": 2,
        "reps": [
         10,
         15
@@ -1324,16 +1489,81 @@
      "warmupMinutes": 16,
      "finishMinutes": 5,
      "finish": {
-      "learn": "Finisher: 5 easy minutes on the bike or rower.",
+      "learn": "Finisher: 4 x 20 second relaxed sprints, 40 seconds easy after each.",
       "build": "Finisher: 4 x 20 second sprints on the bike or rower, 40 seconds easy after each.",
       "push": "Finisher: 6 x 20 second sprints on the bike or rower, 40 seconds easy after each.",
-      "easy": "Finisher: 5 easy minutes on the bike or rower."
+      "easy": "Finisher: 4 x 20 second relaxed sprints, 40 seconds easy after each."
      },
      "warmup": [
       "Row 10 minutes: 5 easy, then 5 x 20 seconds at tempo with 40 seconds easy after each",
-      "Mobility, 5 to 8 minutes: light T, Y and I raises, arm rotations, upper back rotation, doorway chest stretch",
+      "Mobility, 5 to 8 minutes: light T, Y and I raises, arm rotations, hip flexor stretch, ankle rocks",
       "One or two lighter sets before your first big lift",
       "Short on time? Row 5 minutes and skip the finisher"
+     ],
+     "warmupSteps": [
+      {
+       "name": "Row, 10 minutes",
+       "how": "5 minutes easy, then 5 x 20 seconds at tempo with 40 seconds easy after each.",
+       "timer": {
+        "lead": 300,
+        "rounds": 5,
+        "on": 20,
+        "off": 40,
+        "say": "Tempo"
+       }
+      },
+      {
+       "name": "Mobility, 5 to 8 minutes",
+       "how": "Light T, Y and I raises, arm rotations, hip flexor stretch, ankle rocks.",
+       "timer": {
+        "lead": 360,
+        "say": "Keep moving"
+       }
+      },
+      {
+       "name": "Lighter sets",
+       "how": "One or two lighter sets of your first big lift."
+      }
+     ],
+     "finishSteps": [
+      {
+       "name": "Sprints on the bike or rower",
+       "how": "20 seconds fast, 40 seconds easy.",
+       "timer": {
+        "learn": {
+         "rounds": 4,
+         "on": 20,
+         "off": 40,
+         "sets": 1,
+         "between": 120,
+         "say": "Relaxed sprint"
+        },
+        "build": {
+         "rounds": 4,
+         "on": 20,
+         "off": 40,
+         "sets": 1,
+         "between": 120,
+         "say": "Sprint"
+        },
+        "push": {
+         "rounds": 6,
+         "on": 20,
+         "off": 40,
+         "sets": 1,
+         "between": 120,
+         "say": "Sprint"
+        },
+        "easy": {
+         "rounds": 4,
+         "on": 20,
+         "off": 40,
+         "sets": 1,
+         "between": 120,
+         "say": "Relaxed sprint"
+        }
+       }
+      }
      ]
     },
     {
@@ -1415,7 +1645,61 @@
        },
        "gentle": {
         "knee": "Intervals on a bike or rower: 30 seconds hard, 60 seconds easy"
+       },
+       "interval": {
+        "on": 30,
+        "off": 60,
+        "say": "Hard"
        }
+      }
+     ],
+     "others": [
+      {
+       "name": "Dynamic, kettlebell EMOM",
+       "minutes": {
+        "learn": 30,
+        "build": 35,
+        "push": 40,
+        "easy": 30
+       },
+       "say": "Start a new move every minute. What is left of the minute is your rest.",
+       "items": [
+        {
+         "name": "Row, 10 minutes",
+         "how": "Easy to start, a little quicker at the end.",
+         "timer": {
+          "lead": 600,
+          "say": "Row"
+         },
+         "dose": {
+          "learn": "10 minutes",
+          "build": "10 minutes",
+          "push": "10 minutes",
+          "easy": "10 minutes"
+         },
+         "gentle": {}
+        },
+        {
+         "name": "Kettlebell EMOM",
+         "how": "",
+         "dose": {
+          "learn": "2 rounds, 14 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds",
+          "build": "3 rounds, 21 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds",
+          "push": "4 rounds, 28 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds",
+          "easy": "2 rounds, 14 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds"
+         },
+         "gentle": {},
+         "emom": {
+          "id": "kettlebell",
+          "rounds": {
+           "learn": 2,
+           "build": 3,
+           "push": 4,
+           "easy": 2
+          }
+         }
+        }
+       ]
       }
      ]
     },
@@ -1497,6 +1781,81 @@
       "Mobility, 5 to 8 minutes: light T, Y and I raises, then arm rotations",
       "One or two lighter sets before your first big lift",
       "Short on time? Row 5 minutes and skip the finisher"
+     ],
+     "warmupSteps": [
+      {
+       "name": "Row, 10 minutes",
+       "how": "5 minutes easy, then 5 x 20 seconds at tempo with 40 seconds easy after each.",
+       "timer": {
+        "lead": 300,
+        "rounds": 5,
+        "on": 20,
+        "off": 40,
+        "say": "Tempo"
+       }
+      },
+      {
+       "name": "Mobility, 5 to 8 minutes",
+       "how": "Light T, Y and I raises, then arm rotations.",
+       "timer": {
+        "lead": 360,
+        "say": "Keep moving"
+       }
+      },
+      {
+       "name": "Lighter sets",
+       "how": "One or two lighter sets of your first big lift."
+      }
+     ],
+     "finishSteps": [
+      {
+       "name": "Sprints on the rower, bike or treadmill",
+       "how": "20 seconds fast, 40 seconds easy.",
+       "timer": {
+        "learn": {
+         "rounds": 4,
+         "on": 20,
+         "off": 40,
+         "sets": 1,
+         "between": 120,
+         "say": "Relaxed sprint"
+        },
+        "build": {
+         "rounds": 4,
+         "on": 20,
+         "off": 40,
+         "sets": 2,
+         "between": 120,
+         "say": "Sprint"
+        },
+        "push": {
+         "rounds": 4,
+         "on": 20,
+         "off": 40,
+         "sets": 2,
+         "between": 120,
+         "say": "Sprint"
+        },
+        "easy": {
+         "rounds": 4,
+         "on": 20,
+         "off": 40,
+         "sets": 1,
+         "between": 120,
+         "say": "Relaxed sprint"
+        }
+       }
+      },
+      {
+       "name": "Halo sequence",
+       "how": "Circle a kettlebell or plate around your head, elbows close.",
+       "dose": {
+        "learn": "1 round of 5 each way",
+        "build": "2 rounds of 5 each way",
+        "push": "2 rounds of 5 each way",
+        "easy": "1 round of 5 each way"
+       }
+      }
      ]
     },
     {
@@ -1616,7 +1975,7 @@
     },
     {
      "id": "daily-lower-b",
-     "name": "Deadlift day, plus a little of everything",
+     "name": "Heavy day: deadlift, bench, press",
      "slots": [
       {
        "move": "deadlift",
@@ -1629,24 +1988,24 @@
        "restSec": 150
       },
       {
-       "move": "squat",
+       "move": "chest",
+       "main": true,
+       "sets": 4,
+       "reps": [
+        5,
+        8
+       ],
+       "restSec": 150
+      },
+      {
+       "move": "press",
        "main": true,
        "sets": 3,
        "reps": [
-        8,
-        12
+        5,
+        8
        ],
-       "restSec": 120
-      },
-      {
-       "move": "incline-dumbbells",
-       "main": false,
-       "sets": 3,
-       "reps": [
-        8,
-        12
-       ],
-       "restSec": 75
+       "restSec": 150
       },
       {
        "move": "row",
@@ -1655,16 +2014,6 @@
        "reps": [
         8,
         12
-       ],
-       "restSec": 75
-      },
-      {
-       "move": "calves",
-       "main": false,
-       "sets": 3,
-       "reps": [
-        10,
-        15
        ],
        "restSec": 75
       },
@@ -1692,6 +2041,55 @@
       "Mobility, 5 to 8 minutes: cat-cow, hip flexor stretch, 90/90 hip switches, upper back rotation",
       "One or two lighter sets before your first big lift",
       "Short on time? Row 5 minutes and skip the finisher"
+     ],
+     "warmupSteps": [
+      {
+       "name": "Row, 10 minutes",
+       "how": "5 minutes easy, then 5 x 20 seconds at tempo with 40 seconds easy after each.",
+       "timer": {
+        "lead": 300,
+        "rounds": 5,
+        "on": 20,
+        "off": 40,
+        "say": "Tempo"
+       }
+      },
+      {
+       "name": "Mobility, 5 to 8 minutes",
+       "how": "Cat-cow, hip flexor stretch, 90/90 hip switches, upper back rotation.",
+       "timer": {
+        "lead": 360,
+        "say": "Keep moving"
+       }
+      },
+      {
+       "name": "Lighter sets",
+       "how": "One or two lighter sets of your first big lift."
+      }
+     ],
+     "finishSteps": [
+      {
+       "name": "Mobility, 5 minutes",
+       "how": "Hip flexor stretch, upper back rotation, deep squat hold.",
+       "timer": {
+        "learn": {
+         "lead": 300,
+         "say": "Slow and easy"
+        },
+        "build": {
+         "lead": 300,
+         "say": "Slow and easy"
+        },
+        "push": {
+         "lead": 300,
+         "say": "Slow and easy"
+        },
+        "easy": {
+         "lead": 300,
+         "say": "Slow and easy"
+        }
+       }
+      }
      ]
     },
     {
@@ -2777,6 +3175,105 @@
        "restSec": 75
       }
      ]
+    }
+   ]
+  }
+ ],
+ "emoms": [
+  {
+   "id": "kettlebell",
+   "name": "Kettlebell EMOM",
+   "from": "From your board",
+   "rounds": 3,
+   "every": 60,
+   "warm": [
+    {
+     "name": "Row, 10 minutes",
+     "how": "Easy to start, a little quicker at the end.",
+     "timer": {
+      "lead": 600,
+      "say": "Row"
+     }
+    }
+   ],
+   "moves": [
+    {
+     "name": "Kettlebell swings",
+     "amount": "15"
+    },
+    {
+     "name": "Goblet squats",
+     "amount": "15"
+    },
+    {
+     "name": "Push-ups",
+     "amount": "15 to 20"
+    },
+    {
+     "name": "Single-arm clean and press",
+     "amount": "4 left, 4 right"
+    },
+    {
+     "name": "Reverse lunges",
+     "amount": "8 left, 8 right"
+    },
+    {
+     "name": "Single kettlebell row",
+     "amount": "8 left, 8 right"
+    },
+    {
+     "name": "Farmer carry, 2 kettlebells",
+     "amount": "40 seconds",
+     "sec": 40
+    }
+   ]
+  },
+  {
+   "id": "bodyweight",
+   "name": "Bodyweight EMOM",
+   "from": "No gear needed",
+   "rounds": 3,
+   "every": 60,
+   "moves": [
+    {
+     "name": "Push-ups",
+     "amount": "12"
+    },
+    {
+     "name": "Air squats",
+     "amount": "20"
+    },
+    {
+     "name": "Mountain climbers",
+     "amount": "30 seconds",
+     "sec": 30
+    },
+    {
+     "name": "Plank",
+     "amount": "40 seconds",
+     "sec": 40
+    }
+   ]
+  },
+  {
+   "id": "engine",
+   "name": "Rower and dumbbells EMOM",
+   "from": "Short and hard",
+   "rounds": 4,
+   "every": 60,
+   "moves": [
+    {
+     "name": "Row hard",
+     "amount": "40 seconds",
+     "sec": 40
+    },
+    {
+     "name": "Dumbbell thrusters",
+     "amount": "10"
+    },
+    {
+     "name": "Renegade rows",
+     "amount": "6 left, 6 right"
     }
    ]
   }

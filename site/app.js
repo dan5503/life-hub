@@ -1,3 +1,5 @@
+import {emomSteps,readMoves,workoutSteps,writeMoves} from './steps.js';
+import {openPlayer,wirePlayer} from './player.js';
 import {suggestToday,buildWorkout,getSplit,roundOf,liftHistory} from './routine.js';
 import {openDb,sb,callHub,callMail,callHealth,callPhone,HUB_URL} from './store.js';
 const $=id=>document.getElementById(id);
@@ -424,7 +426,7 @@ const nextMonday=()=>shift(today(),(8-new Date().getDay())%7);
 const suggestion=()=>{const p=plan();return p&&suggestToday(ROUTINE,p,p.startDate,data.workouts,today())};
 const TYPE={lift:'Strength',dynamic:'Dynamic',mobility:'Mobility',cardio:'Cardio'};
 // Which kind of session a logged workout looks like, from its name.
-const kindOf=type=>/strength|weight|lift|core/i.test(type)?'lift':/hiit|interval|functional|plyo|cross|dynamic|circuit/i.test(type)?'dynamic':/yoga|stretch|mobility|pilates|flexib/i.test(type)?'mobility':/run|walk|hik|cycl|bik|swim|row|cardio|ellip|stair/i.test(type)?'cardio':'';
+const kindOf=type=>/emom/i.test(type)?'dynamic':/strength|weight|lift|core/i.test(type)?'lift':/hiit|interval|functional|plyo|cross|dynamic|circuit/i.test(type)?'dynamic':/yoga|stretch|mobility|pilates|flexib/i.test(type)?'mobility':/run|walk|hik|cycl|bik|swim|row|cardio|ellip|stair/i.test(type)?'cardio':'';
 // A workout done outside the plan can still move the round on, if you say so.
 const matches=entries=>{
   const p=plan(),split=p&&getSplit(ROUTINE,p),hits=[];if(!split?.rolling)return hits;
@@ -474,7 +476,7 @@ const headline=s=>{
 };
 const readDraft=()=>{try{const d=JSON.parse(localStorage.getItem('lifehub-lift'));return d&&d.day===today()?d:null}catch{return null}};
 const drawRoutine=()=>{
-  drawLifts();
+  drawLifts();drawEmoms();
   if(!ROUTINE||!ready.routine||!ready.workouts)return;
   const p=plan();
   const s=suggestion(),[big,small]=headline(s),split=getSplit(ROUTINE,p),draft=readDraft();
@@ -581,16 +583,65 @@ const rest=(b,sec)=>{
   const tick=()=>{const n=Math.ceil((end-Date.now())/1000);if(n<=0){stopRest();b.textContent='Rest over. Next set';navigator.vibrate?.(200);setTimeout(()=>b.textContent=label,6000)}else b.textContent='Rest '+Math.floor(n/60)+':'+pad(n%60)};
   tick();restTimer=setInterval(tick,250);
 };
-const keepDraft=()=>{if(sheet?.kind==='lift')localStorage.setItem('lifehub-lift',JSON.stringify({day:today(),dayId:lift.workout.dayId,began:lift.began,values:values()}))};
-const openLift=dayId=>{
+const keepDraft=()=>{if(sheet?.kind==='lift')localStorage.setItem('lifehub-lift',JSON.stringify({day:today(),dayId:lift.workout.dayId,began:lift.began,values:values(),at:readDraft()?.at}))};
+const openLift=(dayId,asList=false)=>{
   const p=plan();if(!p)return;
   const s=suggestion(),draft=readDraft(),id=dayId||s.workout.dayId;
   const workout=buildWorkout(ROUTINE,p,id,s.phase,data.workouts,today()),kept=draft?.dayId===id?draft:null;
   lift={workout,split:p.split,phase:workout.comeback?'learn':s.phase,began:kept?.began||Date.now()};
+  if(!asList)return playLift(kept);
   openSheet('lift',null,kept?.values||{},!!kept);
   if(kept){for(const[k,v]of Object.entries(kept.values)){const el=$('form').elements[k];if(el?.type==='checkbox')el.checked=true;else if(el)el.value=v}}
   $('sheet').scrollTop=0;
 };
+// The step-by-step screen. It fills in the same values as the list, so either one can pick up where the other stopped.
+const playLift=kept=>{
+  const w=lift.workout,day=w.dayId,first={};
+  w.exercises?.forEach((e,i)=>{for(let n=0;n<e.sets;n++){first[`lb-${i}-${n}`]=String(e.target.lb??'');first[`reps-${i}-${n}`]=String(likelyReps(e,n))}});
+  openPlayer({title:w.name,say:w.say,minutes:w.minutes,steps:workoutSteps(w),values:{...first,...kept?.values},began:kept?.began,at:kept?.at,distance:w.kind==='cardio',
+    added,last:lastLine,stepLb:ex=>ROUTINE.exercises[ex].stepLb||5,
+    begin:ms=>{lift.began=ms},
+    keep:s=>localStorage.setItem('lifehub-lift',JSON.stringify({day:today(),dayId:day,...s})),
+    forget:()=>localStorage.removeItem('lifehub-lift'),again:()=>openLift(day),list:()=>openLift(day,true),closed:drawRoutine,
+    save:v=>SHEETS.lift.save({effort:'',note:'',...v})});
+};
+
+/* ---------- EMOM: every minute on the minute ---------- */
+const emomList=()=>[...(find('routine','emoms')?.list||[]),...(ROUTINE?.emoms||[]).map(e=>({...e,built:true})),{id:'open',name:'Just the timer',from:'Pick any length',open:true,built:true,rounds:10,every:60,moves:[{name:'Go'}]}];
+const readEmom=()=>{try{const d=JSON.parse(localStorage.getItem('lifehub-emom'));return d&&d.day===today()?d:null}catch{return null}};
+const emomLength=e=>`${e.rounds} ${e.rounds===1?'round':'rounds'}, ${Math.round(e.rounds*e.moves.length*(e.every||60)/60)} min`;
+const drawEmoms=()=>{
+  if(!ROUTINE||!ready.routine)return;
+  const kept=readEmom()?.emom.id;
+  $('emoms').innerHTML=`<div class="row between"><h2>EMOM</h2><button class="plain" data-act="emomNew" style="margin:20px 0 10px">New EMOM</button></div><p class="soft" style="margin-bottom:10px">Every minute on the minute: a new move starts each minute, and the timer calls it.</p>
+    <div class="emoms">${emomList().map(e=>`<div class="card"><b>${esc(e.name)}</b><p class="soft">${esc([emomLength(e),e.from].filter(Boolean).join('. '))}</p><p>${e.open?'No list of moves. Do your reps, then rest until the clock starts over.':esc(e.moves.map(m=>[m.name,m.amount].filter(Boolean).join(' ')).join(', '))}</p><div class="row"><button class="primary" data-act="emom" data-id="${esc(e.id)}">${kept===e.id?'Continue':'Open'}</button>${e.built?'':`<button class="plain" data-act="emomEdit" data-id="${esc(e.id)}">Edit</button>`}</div></div>`).join('')}</div>`;
+};
+const playEmom=id=>{
+  const kept=readEmom()?.emom.id===id?readEmom():null,e=kept?.emom||emomList().find(x=>x.id===id);if(!e)return;
+  let began=kept?.began||0;
+  const forget=()=>localStorage.removeItem('lifehub-emom');
+  openPlayer({title:e.name,say:'You can change the length before you start.',steps:emomSteps(e),values:{...kept?.values},began,at:kept?.at,
+    added:()=>false,last:()=>'',stepLb:()=>5,begin:ms=>{began=ms},
+    keep:s=>localStorage.setItem('lifehub-emom',JSON.stringify({day:today(),emom:e,...s})),
+    forget,again:()=>playEmom(id),closed:drawEmoms,
+    save:async v=>{
+      const b=new Date(began),time=pad(b.getHours())+':'+pad(b.getMinutes()),clock=Math.round((Date.now()-began)/6e4),rounds=v.rounds||e.rounds;
+      const took=clock>=1&&clock<=180?clock:Math.round(rounds*e.moves.length*(e.every||60)/60),seen=watchFor('dynamic',time,took);
+      const body={...(seen?strip(seen):{date:today(),time,source:'me',created:Date.now(),distance:''}),type:'EMOM',minutes:+seen?.minutes||took,effort:v.effort||'',note:[`${e.name}, ${rounds} ${rounds===1?'round':'rounds'}`,v.note].filter(Boolean).join('. '),...(seen?{watch:true}:{})};
+      const saved=await put('workouts',seen?.id||null,body);
+      forget();drawEmoms();
+      if(!offerCount([{...body,id:saved||seen?.id}],'Saved'))toast('Workout saved. Nice work.');
+    }});
+};
+SHEETS.emom={name:'EMOM',need:'moves',focus:'title',html:x=>`<input type="hidden" name="id" value="${esc(x.id)}">`+field('title','Name',x.name,'autocomplete="off" placeholder="Saturday EMOM"')
+    +area('moves','Moves, one on each line. Pasting a workout works too.',x.moves?writeMoves(x.moves):'','KB swings 15&#10;Push-ups 12&#10;Farmer carry 40 seconds')
+    +`<div class="two">${field('rounds','Rounds',x.rounds||3,'inputmode="numeric" autocomplete="off"')}${field('every','Seconds for each move',x.every||60,'inputmode="numeric" autocomplete="off"')}</div>`
+    +(x.id?'<div><button type="button" class="plain late" data-act="emomDrop">Delete this EMOM</button></div>':''),
+  save:async v=>{
+    const moves=readMoves(v.moves),within=(n,lo,hi,or)=>Math.min(hi,Math.max(lo,Math.round(parseFloat(n))||or)),e={id:v.id||'my-'+Date.now(),name:v.title.trim()||'My EMOM',rounds:within(v.rounds,1,30,3),every:within(v.every,10,600,60),moves};
+    const mine=find('routine','emoms')?.list||[];
+    await put('routine','emoms',{list:mine.some(x=>x.id===e.id)?mine.map(x=>x.id===e.id?e:x):[...mine,e]});toast('Saved. Open it when you are ready.');
+  }};
 SHEETS.lift={get title(){return lift.workout.name},
   html:()=>{const w=lift.workout,end=`<div class="two">${field('minutes','Minutes (blank to use the clock)','','inputmode="numeric" autocomplete="off"')}${pick('effort','Effort','',[['','Skip'],['Easy','Easy'],['Steady','Steady'],['Hard','Hard']])}</div>`;
     if(w.items)return`<p>${esc(w.say)}</p>`+w.items.map((e,i)=>`<label class="ex" style="grid-template-columns:28px 1fr;gap:4px 12px;font-weight:400;font-size:16px"><input type="checkbox" class="box" name="did-${i}" value="1"><b>${esc(e.name)}</b><span class="soft" style="grid-column:2">${esc(e.dose)}${e.how?'. '+esc(e.how):''}</span></label>`).join('')+(w.kind==='cardio'?field('distance','Distance','','placeholder="3 mi" autocomplete="off"'):'')+end+area('note','How it went','','How you felt');
@@ -614,6 +665,7 @@ SHEETS.lift={get title(){return lift.workout.name},
     const best=[...new Set(sets.map(s=>s.ex))].map(ex=>{const h=liftHistory(ROUTINE,ex,data.workouts),r=h.sessions.at(-1);return r?.record&&`${h.name}, ${r.record==='max'?`estimated max ${r.max} lb`:`${r.lb?r.lb+' lb':'bodyweight'} for ${r.reps}`}`}).filter(Boolean);
     toast(best.length?`Saved. New best: ${best.slice(0,2).join(' and ')}`+(best.length>2?` and ${best.length-2} more`:''):'Workout saved. Nice work.');
   }};
+wirePlayer();
 $('form').addEventListener('input',e=>{
   const [,what,id]=e.target.name?.match(/^(reps|ok)-(\d+-\d+)$/)||[];
   if(what==='reps'&&e.target.value)$('form').elements['ok-'+id].checked=true; // typing reps means the set is done
@@ -911,6 +963,14 @@ const ACTS={
     return countIn([{...hit,day:day.id,name:day.name}]);
   },
   extra:async b=>{const x=find('workouts',b.dataset.id);await put('workouts',x.id,{...strip(x),extra:true})},
+  emom:b=>playEmom(b.dataset.id),
+  emomNew:()=>openSheet('emom',null,{}),
+  emomEdit:b=>openSheet('emom',null,emomList().find(x=>x.id===b.dataset.id)),
+  emomDrop:async b=>{
+    if(!sure(b,'Tap again to delete'))return;
+    const old=find('routine','emoms').list,id=$('form').elements.id.value;
+    await put('routine','emoms',{list:old.filter(x=>x.id!==id)});closeSheet();toast('Deleted',()=>put('routine','emoms',{list:old}));
+  },
   metric:b=>{metricShown=b.dataset.k;drawHealth()},
   watchKey:async b=>{
     if(b.dataset.on&&!sure(b,'Tap again. Both stop until you paste the new one'))return;
@@ -965,7 +1025,7 @@ const ACTS={
   },
   copyFeed:async b=>{await navigator.clipboard.writeText(b.dataset.url);toast('Copied')},
   importFile:async()=>{const f=$('file');f.onchange=()=>f.files[0]&&importFile(f.files[0]);f.click()},
-  out:async()=>{await alertsOff().catch(()=>{});localStorage.removeItem('lifehub-lift');await sb.auth.signOut({scope:'local'});location.reload()}
+  out:async()=>{await alertsOff().catch(()=>{});localStorage.removeItem('lifehub-lift');localStorage.removeItem('lifehub-emom');await sb.auth.signOut({scope:'local'});location.reload()}
 };
 const importFile=async file=>{
   let from;try{from=JSON.parse(await file.text());if(from.app!=='life-hub'||!from.data)throw 0}catch{toast("That isn't a Life Hub file.");return}
