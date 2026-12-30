@@ -1,4 +1,4 @@
-import {emomSteps,readMoves,workoutSteps,writeMoves} from './steps.js';
+import {emomParts,emomSteps,totalSec,readMoves,workoutSteps,writeMoves} from './steps.js';
 import {openPlayer,wirePlayer} from './player.js';
 import {suggestToday,buildWorkout,getSplit,roundOf,liftHistory} from './routine.js';
 import {openDb,sb,callHub,callMail,callHealth,callPhone,HUB_URL} from './store.js';
@@ -421,7 +421,7 @@ setInterval(()=>{if(today()!==seen){seen=today();renderAll()}else{drawSky();draw
 let ROUTINE=null;
 fetch('routine.json').then(r=>r.json()).then(r=>{ROUTINE=r;drawRoutine()}).catch(()=>{});
 const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-const plan=()=>ROUTINE&&{...ROUTINE.profile,startDate:today(),...find('routine','main')};
+const plan=()=>ROUTINE&&{...ROUTINE.profile,startDate:today(),...find('routine','main'),emoms:find('routine','emoms')?.list||[]};
 const nextMonday=()=>shift(today(),(8-new Date().getDay())%7);
 const suggestion=()=>{const p=plan();return p&&suggestToday(ROUTINE,p,p.startDate,data.workouts,today())};
 const TYPE={lift:'Strength',dynamic:'Dynamic',mobility:'Mobility',cardio:'Cardio'};
@@ -583,7 +583,7 @@ const rest=(b,sec)=>{
   const tick=()=>{const n=Math.ceil((end-Date.now())/1000);if(n<=0){stopRest();b.textContent='Rest over. Next set';navigator.vibrate?.(200);setTimeout(()=>b.textContent=label,6000)}else b.textContent='Rest '+Math.floor(n/60)+':'+pad(n%60)};
   tick();restTimer=setInterval(tick,250);
 };
-const keepDraft=()=>{if(sheet?.kind==='lift')localStorage.setItem('lifehub-lift',JSON.stringify({day:today(),dayId:lift.workout.dayId,began:lift.began,values:values(),at:readDraft()?.at}))};
+const keepDraft=()=>{if(sheet?.kind==='lift')localStorage.setItem('lifehub-lift',JSON.stringify({day:today(),dayId:lift.workout.dayId,began:lift.began,values:values(),at:readDraft()?.at,v:readDraft()?.v||(readDraft()?.at?0:2)}))};
 const openLift=(dayId,asList=false)=>{
   const p=plan();if(!p)return;
   const s=suggestion(),draft=readDraft(),id=dayId||s.workout.dayId;
@@ -597,36 +597,47 @@ const openLift=(dayId,asList=false)=>{
 // The step-by-step screen. It fills in the same values as the list, so either one can pick up where the other stopped.
 const playLift=kept=>{
   const w=lift.workout,day=w.dayId,first={};
+  if(kept?.at&&!kept.v&&w.items?.some(i=>i.emom))kept={...kept,at:joinWarm(kept.at)};
   w.exercises?.forEach((e,i)=>{for(let n=0;n<e.sets;n++){first[`lb-${i}-${n}`]=String(e.target.lb??'');first[`reps-${i}-${n}`]=String(likelyReps(e,n))}});
-  openPlayer({title:w.name,say:w.say,minutes:w.minutes,steps:workoutSteps(w),values:{...first,...kept?.values},began:kept?.began,at:kept?.at,distance:w.kind==='cardio',
+  openPlayer({title:w.name,say:w.say,minutes:w.minutes,steps:workoutSteps(w),values:{...first,...kept?.values},began:kept?.began,at:kept?.at,distance:w.kind==='cardio',remember:rememberEmom,
     added,last:lastLine,stepLb:ex=>ROUTINE.exercises[ex].stepLb||5,
     begin:ms=>{lift.began=ms},
-    keep:s=>localStorage.setItem('lifehub-lift',JSON.stringify({day:today(),dayId:day,...s})),
+    keep:s=>localStorage.setItem('lifehub-lift',JSON.stringify({day:today(),dayId:day,v:2,...s})),
     forget:()=>localStorage.removeItem('lifehub-lift'),again:()=>openLift(day),list:()=>openLift(day,true),closed:drawRoutine,
     save:v=>SHEETS.lift.save({effort:'',note:'',...v})});
 };
 
 /* ---------- EMOM: every minute on the minute ---------- */
-const emomList=()=>[...(find('routine','emoms')?.list||[]),...(ROUTINE?.emoms||[]).map(e=>({...e,built:true})),{id:'open',name:'Just the timer',from:'Pick any length',open:true,built:true,rounds:10,every:60,moves:[{name:'Go'}]}];
+// The ready-made ones first. Changing one saves your version under the same id, and putting it back removes that.
+const BUILT=()=>[...(ROUTINE?.emoms||[]),{id:'open',name:'Just the timer',from:'Pick any length',open:true,built:true,rounds:10,every:60,moves:[{name:'Go'}]}].map(e=>({...e,built:true}));
+const emomList=()=>{const mine=find('routine','emoms')?.list||[],built=BUILT(),has=(l,e)=>l.some(x=>x.id===e.id);return[...mine.filter(e=>!has(built,e)),...built.map(e=>({...e,...mine.find(x=>x.id===e.id),changed:has(mine,e)}))]};
+const saveEmom=e=>{const{changed,built,...body}=e,mine=find('routine','emoms')?.list||[];return put('routine','emoms',{list:mine.some(x=>x.id===e.id)?mine.map(x=>x.id===e.id?body:x):[...mine,body]})};
+// Times picked on the start screen are kept for next time.
+const rememberEmom=(e,o)=>{saveEmom({...(emomList().find(x=>x.id===e.id)||e),...o}).catch(()=>{})};
 const readEmom=()=>{try{const d=JSON.parse(localStorage.getItem('lifehub-emom'));return d&&d.day===today()?d:null}catch{return null}};
-const emomLength=e=>`${e.rounds} ${e.rounds===1?'round':'rounds'}, ${Math.round(e.rounds*e.moves.length*(e.every||60)/60)} min`;
+const emomMin=e=>Math.round(totalSec(emomParts({...e,lead:0}))/60);
+const emomLength=e=>`About ${emomMin(e)} min: ${e.warmSec?`${+(e.warmSec/60).toFixed(1)} min warm-up, `:''}${e.rounds} ${e.rounds===1?'round':'rounds'}`;
 const drawEmoms=()=>{
   if(!ROUTINE||!ready.routine)return;
   const kept=readEmom()?.emom.id;
   $('emoms').innerHTML=`<div class="row between"><h2>EMOM</h2><button class="plain" data-act="emomNew" style="margin:20px 0 10px">New EMOM</button></div><p class="soft" style="margin-bottom:10px">Every minute on the minute: a new move starts each minute, and the timer calls it.</p>
-    <div class="emoms">${emomList().map(e=>`<div class="card"><b>${esc(e.name)}</b><p class="soft">${esc([emomLength(e),e.from].filter(Boolean).join('. '))}</p><p>${e.open?'No list of moves. Do your reps, then rest until the clock starts over.':esc(e.moves.map(m=>[m.name,m.amount].filter(Boolean).join(' ')).join(', '))}</p><div class="row"><button class="primary" data-act="emom" data-id="${esc(e.id)}">${kept===e.id?'Continue':'Open'}</button>${e.built?'':`<button class="plain" data-act="emomEdit" data-id="${esc(e.id)}">Edit</button>`}</div></div>`).join('')}</div>`;
+    <div class="emoms">${emomList().map(e=>`<div class="card"><b>${esc(e.name)}</b><p class="soft">${esc([emomLength(e),e.from].filter(Boolean).join('. '))}</p><p>${e.open?'No list of moves. Do your reps, then rest until the clock starts over.':esc(e.moves.map(m=>[m.name,m.amount].filter(Boolean).join(' ')).join(', '))}</p><div class="row"><button class="primary" data-act="emom" data-id="${esc(e.id)}">${kept===e.id?'Continue':'Open'}</button>${e.open?'':`<button class="plain" data-act="emomEdit" data-id="${esc(e.id)}">Edit</button>`}</div></div>`).join('')}</div>`;
 };
+// Until 2026-12-30 the warm-up row was a step of its own. A workout begun before that keeps its place.
+const joinWarm=at=>at&&{...at,i:Math.max(0,at.i-1),passed:(at.passed||[]).filter(i=>i).map(i=>i-1),clock:at.i===1&&at.clock&&(at.clock.base||at.clock.from)?{...at.clock,base:at.clock.base+6e5}:at.clock};
 const playEmom=id=>{
-  const kept=readEmom()?.emom.id===id?readEmom():null,e=kept?.emom||emomList().find(x=>x.id===id);if(!e)return;
+  let kept=readEmom()?.emom.id===id?readEmom():null;
+  if(kept?.emom.warm)kept={...kept,at:joinWarm(kept.at),emom:{...kept.emom,warm:undefined,warmName:'Row',warmSec:600}};
+  const e=kept?.emom||emomList().find(x=>x.id===id);if(!e)return;
   let began=kept?.began||0;
   const forget=()=>localStorage.removeItem('lifehub-emom');
-  openPlayer({title:e.name,say:'You can change the length before you start.',steps:emomSteps(e),values:{...kept?.values},began,at:kept?.at,
+  openPlayer({title:e.name,say:'',remember:rememberEmom,steps:emomSteps(e),values:{...kept?.values},began,at:kept?.at,
     added:()=>false,last:()=>'',stepLb:()=>5,begin:ms=>{began=ms},
     keep:s=>localStorage.setItem('lifehub-emom',JSON.stringify({day:today(),emom:e,...s})),
     forget,again:()=>playEmom(id),closed:drawEmoms,
     save:async v=>{
       const b=new Date(began),time=pad(b.getHours())+':'+pad(b.getMinutes()),clock=Math.round((Date.now()-began)/6e4),rounds=v.rounds||e.rounds;
-      const took=clock>=1&&clock<=180?clock:Math.round(rounds*e.moves.length*(e.every||60)/60),seen=watchFor('dynamic',time,took);
+      const took=clock>=1&&clock<=180?clock:emomMin({...e,rounds}),seen=watchFor('dynamic',time,took);
       const body={...(seen?strip(seen):{date:today(),time,source:'me',created:Date.now(),distance:''}),type:'EMOM',minutes:+seen?.minutes||took,effort:v.effort||'',note:[`${e.name}, ${rounds} ${rounds===1?'round':'rounds'}`,v.note].filter(Boolean).join('. '),...(seen?{watch:true}:{})};
       const saved=await put('workouts',seen?.id||null,body);
       forget();drawEmoms();
@@ -636,11 +647,12 @@ const playEmom=id=>{
 SHEETS.emom={name:'EMOM',need:'moves',focus:'title',html:x=>`<input type="hidden" name="id" value="${esc(x.id)}">`+field('title','Name',x.name,'autocomplete="off" placeholder="Saturday EMOM"')
     +area('moves','Moves, one on each line. Pasting a workout works too.',x.moves?writeMoves(x.moves):'','KB swings 15&#10;Push-ups 12&#10;Farmer carry 40 seconds')
     +`<div class="two">${field('rounds','Rounds',x.rounds||3,'inputmode="numeric" autocomplete="off"')}${field('every','Seconds for each move',x.every||60,'inputmode="numeric" autocomplete="off"')}</div>`
-    +(x.id?'<div><button type="button" class="plain late" data-act="emomDrop">Delete this EMOM</button></div>':''),
+    +`<div class="two">${field('warmName','Warm-up',x.warmName||'','autocomplete="off" placeholder="Row"')}${field('warmMin','Warm-up minutes',x.warmSec?+(x.warmSec/60).toFixed(1):'','inputmode="decimal" autocomplete="off" placeholder="None"')}</div>`
+    +(x.id&&(!x.built||x.changed)?`<div><button type="button" class="plain late" data-act="emomDrop">${x.built?'Put back the original':'Delete this EMOM'}</button></div>`:''),
   save:async v=>{
-    const moves=readMoves(v.moves),within=(n,lo,hi,or)=>Math.min(hi,Math.max(lo,Math.round(parseFloat(n))||or)),e={id:v.id||'my-'+Date.now(),name:v.title.trim()||'My EMOM',rounds:within(v.rounds,1,30,3),every:within(v.every,10,600,60),moves};
-    const mine=find('routine','emoms')?.list||[];
-    await put('routine','emoms',{list:mine.some(x=>x.id===e.id)?mine.map(x=>x.id===e.id?e:x):[...mine,e]});toast('Saved. Open it when you are ready.');
+    const moves=readMoves(v.moves),within=(n,lo,hi,or)=>Math.min(hi,Math.max(lo,Math.round(parseFloat(n))||or)),old=emomList().find(x=>x.id===v.id)||{},e={...old,id:v.id||'my-'+Date.now(),name:v.title.trim()||'My EMOM',rounds:within(v.rounds,1,30,3),every:within(v.every,15,900,60),moves,warmName:v.warmName.trim(),warmSec:Math.min(3600,Math.max(0,Math.round((parseFloat(v.warmMin)||0)*60)))};
+    if(e.work>=e.every)e.work=0;
+    await saveEmom(e);toast('Saved. Open it when you are ready.');
   }};
 SHEETS.lift={get title(){return lift.workout.name},
   html:()=>{const w=lift.workout,end=`<div class="two">${field('minutes','Minutes (blank to use the clock)','','inputmode="numeric" autocomplete="off"')}${pick('effort','Effort','',[['','Skip'],['Easy','Easy'],['Steady','Steady'],['Hard','Hard']])}</div>`;
@@ -967,9 +979,9 @@ const ACTS={
   emomNew:()=>openSheet('emom',null,{}),
   emomEdit:b=>openSheet('emom',null,emomList().find(x=>x.id===b.dataset.id)),
   emomDrop:async b=>{
-    if(!sure(b,'Tap again to delete'))return;
+    if(!sure(b,'Tap again to be sure'))return;
     const old=find('routine','emoms').list,id=$('form').elements.id.value;
-    await put('routine','emoms',{list:old.filter(x=>x.id!==id)});closeSheet();toast('Deleted',()=>put('routine','emoms',{list:old}));
+    await put('routine','emoms',{list:old.filter(x=>x.id!==id)});closeSheet();toast(BUILT().some(x=>x.id===id)?'Back to the original':'Deleted',()=>put('routine','emoms',{list:old}));
   },
   metric:b=>{metricShown=b.dataset.k;drawHealth()},
   watchKey:async b=>{

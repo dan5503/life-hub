@@ -1,6 +1,7 @@
 // The full-screen workout player: one step at a time, with rest and set timers.
 // It knows nothing about saving. The app hands it steps and gets back the same values the list form uses.
 import {elapsed,emomParts,startOf,timerAt,totalSec} from './steps.js';
+import {bumpTune,readTune,showTune,tuneRow} from './tune.js';
 
 const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const $=id=>document.getElementById(id);
@@ -29,11 +30,12 @@ document.addEventListener('visibilitychange',()=>{if(P){stayAwake();tick()}});
 /* ---------- where we are ---------- */
 const step=()=>P.steps[P.i];
 // The choices on an EMOM's setup screen, kept for this workout only.
-const optOf=s=>({rounds:s.emom.rounds,every:s.emom.every||60,work:s.emom.work||0,lead:10,...P.opt});
+const optOf=s=>({rounds:s.emom.rounds,every:s.emom.every||60,work:s.emom.work||0,lead:s.emom.lead??10,between:s.emom.between||0,warmSec:s.emom.warmSec||0,...P.opt});
 const partsOf=s=>s.kind==='emom'?emomParts({...s.emom,...optOf(s)}):s.parts;
 // "15" alone reads as nothing on a big screen, so say what it counts.
 const reps=a=>/^\d+( to \d+| ?- ?\d+)?$/.test(a||'')?a+' reps':a||'';
 const working=parts=>totalSec(parts.filter(p=>!p.lead));
+const startText=parts=>`Start (${mmss(working(parts))})`;
 const keep=()=>{if(P.began)P.o.keep({values:P.values,began:P.began,at:{i:P.i,clock:P.clock,rest:P.rest,opt:P.opt,passed:P.passed,end:P.view==='end'}})};
 const show=view=>{P.view=view;keep();draw()};
 const goTo=(i,rest=0)=>{
@@ -82,15 +84,12 @@ const setView=s=>`<p class="pwhere">Set ${s.n} of ${s.of}</p><h2 tabindex="-1">$
 const timerView=s=>{
   const parts=partsOf(s),fresh=!P.clock.base&&!P.clock.from;
   if(s.kind==='emom'&&fresh){
-    const o=optOf(s),pick=(k,label,list)=>`<div class="ppick"><span class="lab">${label}</span><div class="chips">${list.map(([v,l])=>`<button type="button" data-p="opt" data-k="${k}" data-v="${v}" aria-pressed="${o[k]===v}">${l}</button>`).join('')}</div></div>`;
-    const one=s.emom.moves.length<2,splits=[[20,40],[30,30],[40,20],[45,15]].filter(x=>o.every===60);
-    return`<h2 tabindex="-1">${esc(s.name)}</h2>${s.emom.open?'<p class="soft">Do your reps when the clock starts over, then rest until it does it again.</p>':`<ol class="pmoves">${s.emom.moves.map(m=>`<li><b>${esc(m.name)}</b> <span>${esc(m.amount)}</span></li>`).join('')}</ol>`}
-    <div class="pnum"><span class="lab">Rounds</span><div><button type="button" class="plain" data-p="fewer" aria-label="Fewer rounds">−</button><output>${o.rounds}</output><button type="button" class="plain" data-p="extra" aria-label="More rounds">+</button></div></div>
-    ${one?pick('rounds','Quick picks',[5,10,12,15,20,30].map(n=>[n,n])):''}
-    ${pick('every','New round or move every',[[45,'45 sec'],[60,'1 min'],[90,'1:30'],[120,'2 min'],...([45,60,90,120].includes(o.every)?[]:[[o.every,o.every+' sec']])])}
-    ${splits.length?pick('work','Work and rest',[[0,'Reps, then rest'],...splits.map(([w,r])=>[w,`${w} / ${r}`])]):''}
-    ${pick('lead','Countdown to get ready',[[3,'3 sec'],[5,'5 sec'],[10,'10 sec']])}
-    <div class="pacts"><button type="button" class="primary big" data-p="run">Start (${mmss(working(parts))})</button></div>`;
+    const o=optOf(s),one=s.emom.moves.length<2;
+    return`<h2 tabindex="-1">${esc(s.name)}</h2>
+    <div class="tunes">${tuneRow('warmSec',o.warmSec,'Warm-up'+(s.emom.warmName?', '+esc(s.emom.warmName.toLowerCase()):''))}${tuneRow('lead',o.lead)}${tuneRow('rounds',o.rounds)}${tuneRow('every',o.every,one?'Each round':'Each move')}${tuneRow('work',o.work)}${tuneRow('between',o.between)}</div>
+    <p class="soft">Tap a number to type your own. Your times are kept for next time. With work before rest off, do your reps and rest until the next minute.</p>
+    ${s.emom.open?'':`<ol class="pmoves">${s.emom.moves.map(m=>`<li><b>${esc(m.name)}</b> <span>${esc(m.amount)}</span></li>`).join('')}</ol>`}
+    <div class="pacts pstick"><button type="button" class="primary big" data-p="run" id="pStart">${startText(parts)}</button></div>`;
   }
   const one=parts.length<2,btn=(p,label,d)=>`<button type="button" class="plain big" data-p="${p}" aria-label="${label}">${icon(d)}</button>`;
   return`<p class="pwhere" id="pWhere"></p><h2 tabindex="-1" id="pSay">${esc(s.name)}</h2><p id="pAmount" class="pamount"></p>
@@ -114,9 +113,9 @@ const endView=()=>{
 };
 const draw=()=>{
   const s=step(),view=P.view==='step'&&P.rest?'rest':P.view,n=P.steps.filter(isDone).length;
-  $('playerBody').innerHTML=`<div><header><button type="button" class="plain" data-p="close">Close</button><div class="pbar" role="img" aria-label="${n} of ${P.steps.length} steps done"><i style="width:${n/P.steps.length*100}%"></i></div>${view==='all'?'':`<button type="button" class="plain" data-p="sound" aria-label="Sound" aria-pressed="${!quiet()}">${icon('<path d="M4 9v6h4l5 4V5L8 9z"/>'+(quiet()?'<path d="m17 9 5 6M22 9l-5 6"/>':'<path d="M17 8.500a5 5 0 0 1 0 7M19.500 6a9 9 0 0 1 0 12"/>'))}</button><button type="button" class="plain" data-p="all">All steps</button>`}</header>
+  $('playerBody').innerHTML=`<div><header><button type="button" class="plain" data-p="close">Close</button><div class="pbar" role="img" aria-label="${n} of ${P.steps.length} steps done"><i style="width:${n/P.steps.length*100}%"></i></div>${view==='all'?'':`<button type="button" class="plain" data-p="sound" aria-label="Sound" aria-pressed="${!quiet()}">${icon('<path d="M4 9v6h4l5 4V5L8 9z"/>'+(quiet()?'<path d="m17 9 5 6M22 9l-5 6"/>':'<path d="M17 8.500a5 5 0 0 1 0 7M19.500 6a9 9 0 0 1 0 12"/>'))}</button>${P.steps.length>1||P.began?'<button type="button" class="plain" data-p="all">All steps</button>':''}`}</header>
   <section class="p-${view}">${view==='all'?overview():view==='end'?endView():view==='rest'?restView(s):s.kind==='set'?setView(s):s.kind==='do'?doView(s):timerView(s)}</section>
-  ${view==='step'||view==='rest'?`<footer>${view==='step'?next1(P.steps[P.i+1]):''}<div class="row between"><button type="button" class="plain" data-p="prev" ${P.i?'':'disabled'}>Previous step</button><button type="button" class="plain" data-p="skip">Skip step</button></div></footer>`:view==='end'?'<footer><button type="button" class="plain" data-p="prev">Previous step</button></footer>':''}</div>`;
+  ${(view==='step'||view==='rest')&&(P.steps.length>1||P.began)?`<footer>${view==='step'?next1(P.steps[P.i+1]):''}<div class="row between"><button type="button" class="plain" data-p="prev" ${P.i?'':'disabled'}>Previous step</button><button type="button" class="plain" data-p="skip">Skip step</button></div></footer>`:view==='end'?'<footer><button type="button" class="plain" data-p="prev">Previous step</button></footer>':''}</div>`;
   $('player').scrollTop=0;$('player').querySelector('h2')?.focus({preventScroll:true});
   tick();
 };
@@ -153,8 +152,8 @@ const tick=()=>{
   say('pSay',rest?'Rest':many||s.kind==='emom'?p.say:s.name);say('pAmount',rest?'':p.stopAt&&on?`${reps(p.amount)}, stop at ${mmss(p.sec-p.stopAt)}`:reps(p.amount));
   say('pClock',mmss(t.left));$('pBar').style.width=t.left/p.sec*100+'%';
   drawThen(parts.slice(t.i+1,t.i+5));
-  const lead=parts[0].lead?parts[0].sec:0,gone=Math.max(0,Math.floor(elapsed(P.clock)/1000)-lead);
-  say('pGone',mmss(gone));say('pLeft',mmss(working(parts)-gone));
+  const gone=Math.floor(elapsed(P.clock)/1000);
+  say('pGone',mmss(gone));say('pLeft',mmss(totalSec(parts)-gone));
   say('pRun',on?'Pause':P.clock.base?'Carry on':'Start the timer');
   if(!on)return;
   if(heard&&!heard.startsWith('part'+t.i+':'))hear(`part${t.i}:go`,tone.go);
@@ -168,7 +167,13 @@ const readSet=()=>{const s=step();if(P.view==='step'&&s?.kind==='set'&&$('p-lb')
 const readEnd=()=>{if(P.view!=='end')return;P.values.effort=$('player').querySelector('[name=p-effort]:checked')?.value||'';P.values.note=$('p-note').value;if($('p-distance'))P.values.distance=$('p-distance').value};
 const nudge=(b,dir)=>{const el=$('p-'+b.dataset.k),by=+b.dataset.by;el.value=Math.max(0,Math.round(((parseFloat(el.value)||0)+dir*by)*100)/100);readSet();keep()};
 const jumpPart=dir=>{const parts=partsOf(step()),t=timerAt(parts,elapsed(P.clock)),to=t.over?t.i:t.i+dir;P.clock={base:(to>=parts.length?totalSec(parts):startOf(parts,to))*1000,from:P.clock.from&&to<parts.length?Date.now():0};heard=`part${Math.min(to,parts.length-1)}:on`;keep();tick()};
-const setOpt=(k,v)=>{P.opt={...P.opt,[k]:v};if(k==='every'&&optOf(step()).work>=v)P.opt.work=0;const y=$('player').scrollTop;show('step');$('player').scrollTop=y};
+// Changing one box updates the others in place, so the screen never jumps while you set it up.
+const setOpt=(k,v)=>{
+  P.opt={...P.opt,[k]:v};const o=optOf(step());
+  if(o.work>=o.every)P.opt.work=k==='work'?o.every-5:0;
+  for(const el of $('player').querySelectorAll('[data-k]'))if(el.id.startsWith('t-'))el.value=showTune(el.dataset.k,optOf(step())[el.dataset.k]);
+  $('pStart').textContent=startText(partsOf(step()));keep();
+};
 const DO={
   close:()=>closePlayer(),
   all:()=>show('all'),
@@ -190,13 +195,13 @@ const DO={
     const parts=partsOf(step());
     if(timerAt(parts,elapsed(P.clock)).over)return next();
     const fresh=!P.clock.base&&!P.clock.from;
+    if(!P.began){P.began=Date.now();P.started=true;P.o.begin?.(P.began);stayAwake()}
+    if(fresh&&step().kind==='emom'&&P.opt)P.o.remember?.(step().emom,optOf(step()));
     P.clock=P.clock.from?{base:elapsed(P.clock),from:0}:{base:P.clock.base,from:Date.now()};
     if(step().kind==='emom')P.values.rounds=optOf(step()).rounds;
     if(fresh)tone.go();keep();fresh?draw():tick();
   },
   backPart:()=>jumpPart(-1),nextPart:()=>jumpPart(1),
-  fewer:()=>setOpt('rounds',Math.max(1,optOf(step()).rounds-1)),extra:()=>setOpt('rounds',Math.min(90,optOf(step()).rounds+1)),
-  opt:b=>setOpt(b.dataset.k,+b.dataset.v),
   sound:()=>{localStorage.setItem('lifehub-quiet',quiet()?'0':'1');draw();if(!quiet())tone.soon()},
   rested:()=>{P.rest=null;show('step')},
   longer:()=>{P.rest.until+=30000;P.rest.total+=30;keep();tick()},
@@ -215,16 +220,20 @@ export const closePlayer=()=>{if(!P)return;readSet();readEnd();if(P.clock.from&&
 /** o: {title, say, minutes, steps, values, began, at, distance, added(ex), stepLb(ex), last(ex), begin(ms), keep(state), forget(), again(), save(values), list(), closed()} */
 export const openPlayer=o=>{
   const at=o.at||{};
-  P={o,steps:o.steps,values:{...o.values},began:o.began||0,started:!!o.at,i:Math.min(at.i||0,o.steps.length),clock:at.clock||{base:0,from:0},rest:at.rest||null,opt:at.opt||null,passed:at.passed||[],hold:0,view:'all'};
+  P={o,steps:o.steps,values:{...o.values},began:o.began||0,started:!!o.at,i:Math.min(at.i||0,o.steps.length),clock:at.clock||{base:0,from:0},rest:at.rest||null,opt:at.opt||null,passed:at.passed||[],hold:0,view:o.steps.length===1&&o.steps[0].kind==='emom'&&!o.began?'step':'all'};
   draw();if(!$('player').open)$('player').showModal();
   clearInterval(ticker);ticker=setInterval(tick,200);stayAwake();
 };
 export const wirePlayer=()=>{
   $('player').addEventListener('click',e=>{
+    const t=e.target.closest('[data-tune]');
+    if(t&&P){const k=t.parentElement.querySelector('input').dataset.k;setOpt(k,bumpTune(k,optOf(step())[k],+t.dataset.tune));return}
     const b=e.target.closest('[data-p]');if(!b||!P)return;
     unlock();if(b.dataset.p!=='less'&&b.dataset.p!=='more'){readSet();readEnd()}
     DO[b.dataset.p](b);
   });
+  $('player').addEventListener('change',e=>{const k=e.target.id?.startsWith('t-')&&e.target.dataset.k;if(k&&P)setOpt(k,readTune(k,e.target.value,optOf(step())[k]))});
+  $('player').addEventListener('focusin',e=>{if(e.target.id?.startsWith('t-'))e.target.select()});
   $('player').addEventListener('input',()=>{readSet();readEnd();keep()});
   $('player').addEventListener('cancel',e=>{e.preventDefault();closePlayer()});
 };

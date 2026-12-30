@@ -136,8 +136,10 @@ function buildSession(routine, day, profile, phase, comeback) {
   const items = day.items.map(i => {
     const area = (profile.avoid || []).find(a => i.gentle[a]);
     const name = area ? i.gentle[area] : i[profile.equipment] || i.name;
-    return { name, how: name === i.name ? i.how : '', dose: i.dose[phase], timer: i.timer, interval: i.interval,
-      emom: i.emom && { ...routine.emoms.find(e => e.id === i.emom.id), rounds: i.emom.rounds[phase] } };
+    const mine = i.emom && profile.emoms?.find(e => e.id === i.emom.id); // changed by hand, so its rounds stay as set
+    return { name: mine?.name || name, how: name === i.name ? i.how : '', timer: i.timer, interval: i.interval,
+      dose: mine ? `${mine.warmSec ? `${Math.round(mine.warmSec / 6) / 10} minute warm-up, then ` : ''}${mine.rounds} ${mine.rounds === 1 ? 'round' : 'rounds'}: ${mine.moves.map(m => [m.name, m.amount].filter(Boolean).join(' ')).join('; ')}` : i.dose[phase],
+      emom: i.emom && (mine || { ...routine.emoms.find(e => e.id === i.emom.id), rounds: i.emom.rounds[phase] }) };
   });
   return { dayId: day.id, name: day.name, kind: day.kind, phase, comeback, say: day.say, minutes: day.minutes[phase], items };
 }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildWorkout } from '../site/routine.js';
+import { bumpTune, readTune } from '../site/tune.js';
 import { elapsed, emomParts, emomSteps, readMoves, startOf, timerAt, timerParts, totalSec, workoutSteps, writeMoves } from '../site/steps.js';
 const R = JSON.parse(fs.readFileSync(new URL('../site/routine.json', import.meta.url))), build = (day, phase = 'build', p = R.profile) => buildWorkout(R, p, day, phase);
 
@@ -11,7 +12,7 @@ test('the row warm-up and the sprints last as long as the board says', () => {
   assert.equal(totalSec(sprint), 600); assert.equal(sprint.filter(p => p.say === 'Sprint').length, 8); assert.equal(sprint[8].say, 'Rest');
 });
 test('an EMOM changes move every minute, and is right after the phone was locked', () => {
-  const parts = emomParts({ ...R.emoms[0] }), at = s => { const t = timerAt(parts, s * 1000); return [parts[t.i].say, t.left, t.over]; };
+  const parts = emomParts({ ...R.emoms[0], warmSec: 0 }), at = s => { const t = timerAt(parts, s * 1000); return [parts[t.i].say, t.left, t.over]; };
   assert.equal(totalSec(parts), 21 * 60);
   assert.deepEqual(at(0), ['Kettlebell swings', 60, false]);
   assert.deepEqual(at(59.5), ['Kettlebell swings', 1, false]);
@@ -25,6 +26,21 @@ test('an EMOM changes move every minute, and is right after the phone was locked
 test('an EMOM can have a countdown and a work and rest split', () => {
   const parts = emomParts({ rounds: 4, every: 60, work: 40, lead: 10, moves: [{ name: 'Go' }] });
   assert.deepEqual([parts.length, parts[0].sec, parts[1].stopAt, totalSec(parts)], [5, 10, 40, 250]); assert.equal(parts[1].where, 'Round 1 of 4');
+});
+test('an EMOM warm-up, countdown and rests between rounds are all one timer', () => {
+  const parts = emomParts({ ...R.emoms[0], rounds: 2, lead: 10, between: 30 });
+  assert.deepEqual(parts.slice(0, 3).map(p => [p.say, p.sec]), [['Row', 600], ['Get ready', 10], ['Kettlebell swings', 60]]);
+  assert.deepEqual([parts[9].say, parts[9].sec, parts.at(-1).say, totalSec(parts)], ['Rest', 30, 'Farmer carry, 2 kettlebells', 600 + 10 + 14 * 60 + 30]);
+  assert.equal(emomParts({ ...R.emoms[0], warmSec: 0 })[0].say, 'Kettlebell swings');
+});
+test('your own version of an EMOM is the one the dynamic day uses', () => {
+  const w = build('daily-dynamic', 'push', { ...R.profile, emoms: [{ ...R.emoms[0], rounds: 2, warmSec: 300 }] });
+  assert.deepEqual([w.items[0].emom.rounds, w.items[0].emom.warmSec], [2, 300]); assert.match(w.items[0].dose, /^5 minute warm-up, then 2 rounds/);
+});
+test('times can be typed or tapped', () => {
+  assert.deepEqual(['10', '1:30', '90 sec', '0', 'none', 'abc', '99999'].map(t => readTune('warmSec', t, 600)), [600, 90, 90, 0, 0, 600, 3600]);
+  assert.deepEqual([readTune('every', '45', 60), readTune('every', '2 min', 60), readTune('rounds', '', 3), readTune('rounds', '4', 3)], [45, 120, 3, 4]);
+  assert.deepEqual([bumpTune('warmSec', 600, -1), bumpTune('warmSec', 60, -1), bumpTune('warmSec', 30, -1), bumpTune('warmSec', 0, 1), bumpTune('warmSec', 60, 1), bumpTune('work', 0, 1), bumpTune('work', 5, -1), bumpTune('lead', 10, 1)], [540, 30, 0, 30, 120, 40, 0, 15]);
 });
 test('pull day is warm-up, every set in order, then sprints and halos', () => {
   const s = workoutSteps(build('daily-upper-b'));
@@ -50,5 +66,5 @@ test('typed moves are read the way people write them', () => {
     { name: 'KB swings', amount: '15' }, { name: 'Push ups', amount: '20' }, { name: 'Box jumps', amount: '10' }, { name: 'Farmer carry', amount: '40 seconds', sec: 40 }, { name: 'Row', amount: '' }]);
   assert.deepEqual(readMoves('20 min EMOM\nmin 1: 16 Romanian DL\nmin 2: 12 Snatch (left)\n40 sec plank').slice(0, 2), [{ name: 'Romanian DL', amount: '16' }, { name: 'Snatch (left)', amount: '12' }]);
   const m = readMoves('Clean and press 4 left, 4 right'); assert.deepEqual(readMoves(writeMoves(m)), m); assert.equal(m[0].name, 'Clean and press');
-  assert.equal(emomSteps(R.emoms[0]).length, 2);
+  assert.equal(emomSteps(R.emoms[0]).length, 1);
 });

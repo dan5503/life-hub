@@ -15,14 +15,16 @@ export function timerParts({ lead = 0, say = 'Go', rounds = 0, on, off, sets = 1
 }
 
 /** An EMOM as parts: one move a minute (or whatever every is), around the list as many times as rounds.
- *  work, if set, is how many seconds to work before resting. lead is a countdown to get ready. */
-export function emomParts({ rounds, every = 60, moves, work = 0, lead = 0 }) {
+ *  work, if set, is how many seconds to work before resting. warmSec is a warm-up first, lead a countdown to get ready,
+ *  and between a rest after each round. */
+export function emomParts({ rounds, every = 60, moves, work = 0, lead = 0, between = 0, warmSec = 0, warmName }) {
   const parts = Array.from({ length: rounds }, (_, r) => moves.map((m, i) => {
     const stop = m.sec || work;
     return { say: m.name, amount: m.amount || '', sec: every, hard: true, stopAt: stop < every ? stop : 0,
       where: moves.length > 1 ? `Round ${r + 1} of ${rounds}, move ${i + 1} of ${moves.length}` : `Round ${r + 1} of ${rounds}` };
-  })).flat();
-  return lead ? [{ say: 'Get ready', sec: lead, lead: true, where: '' }, ...parts] : parts;
+  }).concat(between && r + 1 < rounds ? [{ say: 'Rest', sec: between, where: `Round ${r + 1} of ${rounds} done` }] : [])).flat();
+  return [...(warmSec ? [{ say: warmName || 'Warm-up', sec: warmSec, where: 'Warm-up' }] : []),
+    ...(lead ? [{ say: 'Get ready', sec: lead, lead: true, where: '' }] : []), ...parts];
 }
 
 export const totalSec = parts => parts.reduce((n, p) => n + p.sec, 0);
@@ -79,8 +81,8 @@ export function workoutSteps(w) {
   return [...warm, ...sets, ...end.flatMap(it => itemSteps(it, 'Finisher'))];
 }
 
-/** An EMOM on its own, with its warm-up if it has one. */
-export const emomSteps = e => [...(e.warm || []).flatMap(it => itemSteps(it, 'Warm-up')), { kind: 'emom', group: e.name, name: e.name, how: '', emom: e }];
+/** An EMOM on its own. Its warm-up is part of the same timer. */
+export const emomSteps = e => [{ kind: 'emom', group: e.name, name: e.name, how: '', emom: e }];
 
 /** Reads moves typed one per line: "KB swings 15", "Farmer carry 40 seconds" or "min 2: 14 swing lunges". */
 export const readMoves = text => String(text || '').split('\n').map(l => l.trim()).filter(l => l && !/^\d+ ?min(ute)?s? emom$/i.test(l)).slice(0, 30).map(l => {

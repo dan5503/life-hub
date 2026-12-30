@@ -1,5 +1,5 @@
 {
- "version": 5,
+ "version": 6,
  "updated": "2026-12-29",
  "weightUnit": "lb",
  "weekdayNumbers": "0 is Sunday, 6 is Saturday",
@@ -1665,28 +1665,13 @@
        "say": "Start a new move every minute. What is left of the minute is your rest.",
        "items": [
         {
-         "name": "Row, 10 minutes",
-         "how": "Easy to start, a little quicker at the end.",
-         "timer": {
-          "lead": 600,
-          "say": "Row"
-         },
-         "dose": {
-          "learn": "10 minutes",
-          "build": "10 minutes",
-          "push": "10 minutes",
-          "easy": "10 minutes"
-         },
-         "gentle": {}
-        },
-        {
          "name": "Kettlebell EMOM",
          "how": "",
          "dose": {
-          "learn": "2 rounds, 14 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds",
-          "build": "3 rounds, 21 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds",
-          "push": "4 rounds, 28 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds",
-          "easy": "2 rounds, 14 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds"
+          "learn": "10 minute row, then 2 rounds, 14 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds",
+          "build": "10 minute row, then 3 rounds, 21 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds",
+          "push": "10 minute row, then 4 rounds, 28 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds",
+          "easy": "10 minute row, then 2 rounds, 14 minutes: kettlebell swings 15; goblet squats 15; push-ups 15 to 20; single-arm clean and press 4 left, 4 right; reverse lunges 8 left, 8 right; single kettlebell row 8 left, 8 right; farmer carry, 2 kettlebells 40 seconds"
          },
          "gentle": {},
          "emom": {
@@ -3186,16 +3171,8 @@
    "from": "From your board",
    "rounds": 3,
    "every": 60,
-   "warm": [
-    {
-     "name": "Row, 10 minutes",
-     "how": "Easy to start, a little quicker at the end.",
-     "timer": {
-      "lead": 600,
-      "say": "Row"
-     }
-    }
-   ],
+   "warmName": "Row",
+   "warmSec": 600,
    "moves": [
     {
      "name": "Kettlebell swings",

@@ -229,3 +229,7 @@ code{white-space:pre-line}.steps .mailrow{width:100%;margin:0}.help ol.steps{pad
 #player .soft b{color:var(--ink);font-variant-numeric:tabular-nums}
 .pthen li>span:last-child{flex:none;font-variant-numeric:tabular-nums}
 @media(max-width:359px){.pnum .plain{padding:0}.pnum input{font-size:22px}}
+.tunes{display:grid;border-top:1px solid var(--line)}.tune{display:grid;grid-template-columns:minmax(0,1fr) 48px 72px 48px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.tune label{font-size:16px;font-weight:500;align-content:center!important}.tune button{padding:0;font-size:24px;min-height:48px}.tune input{min-height:48px;padding:0;text-align:center;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+@media(max-width:359px){.tune{grid-template-columns:minmax(0,1fr) 44px 60px 44px}}
+.pstick{position:sticky;bottom:0;background:var(--bg);padding-block:10px}
