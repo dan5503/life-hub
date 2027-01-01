@@ -4,7 +4,7 @@ import {PARTS,carry,editMin,emomSec,liftText,stepText,toEdit} from './custom.js'
 import {dayEditor,weekEditor,wireEditor} from './editor.js';
 import {suggestToday,buildWorkout,getSplit,pickExercise,roundOf,liftHistory} from './routine.js';
 import {later,pickAll} from './tap.js';
-import {openSaved,wireSaved} from './saved.js';
+import {markTasks,openSaved,wireSaved} from './saved.js';
 import {fetchSaved,openDb,sb,callHub,callMail,callHealth,callPhone,HUB_URL} from './store.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -128,7 +128,7 @@ const loadCal=async(force)=>{
 addEventListener('visibilitychange',()=>{if(me&&document.visibilityState==='visible')loadCal().catch(()=>{calAt=0})});
 
 /* ---------- drawing ---------- */
-const FROM={email:'From email',video:'From a saved video',text:'From a text',iphone:'From iPhone'};
+const FROM={email:'From email',video:'From a saved video',text:'From a text',iphone:'From iPhone',saved:'From a saved post'};
 const byWhen=(a,b)=>((a.date||'9999')+(a.time||'99')).localeCompare((b.date||'9999')+(b.time||'99'));
 const list=rows=>'<ul class="list">'+rows.join('')+'</ul>';
 const itemRow=(x,bare)=>{
@@ -260,14 +260,21 @@ const drawCare=()=>{
   $('care').hidden=!careOpen;
   $('care').innerHTML=careOpen?`<div class="row" style="margin-top:12px"><button class="primary" data-new="care">New session note</button>${data.care.length?'<button class="plain" id="careCopy">Save a copy</button>':''}</div><div class="cards">`+[...data.care].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>noteCard('care',{id:x.id,body:[x.body,x.takeaway&&'Taking away: '+x.takeaway,x.next&&'Next time: '+x.next].filter(Boolean).join('\n')},fmtDay(x.date),'')).join('')+'</div>':'';
 };
-const DRAW={health:()=>drawHealth(),settings:()=>{drawToday();drawPlan();drawPhoneCals();loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes()},notes:drawNotes,workouts:()=>{drawDay();drawMove();drawTiles();drawTraining();drawRoutine();drawBack()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:()=>{drawDay();drawBack();drawToday()}};
+const DRAW={health:()=>drawHealth(),settings:()=>{drawToday();drawPlan();drawPhoneCals();loadCal(true).catch(()=>{calAt=0})},routine:()=>{drawRoutine()},items:()=>{drawToday();drawPlan();drawNotes();markTasks()},notes:drawNotes,workouts:()=>{drawDay();drawMove();drawTiles();drawTraining();drawRoutine();drawBack()},calm:()=>{drawCalm();drawReset()},care:drawCare,days:()=>{drawDay();drawBack();drawToday()}};
 const render=name=>DRAW[name]();
 const renderAll=()=>NAMES.forEach(n=>n==='settings'||render(n));
 
 /* ---------- tabs ---------- */
 const TABS=[['today','Today','<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/>'],['plan','Plan','<rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 2.800V6M16 2.800V6"/>'],['notes','Notes','<path d="M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 12.500h6M9 16h4"/>'],['move','Workouts','<path d="M3 12h2M19 12h2M6.500 7.500v9M17.500 7.500v9M9 5.500v13M15 5.500v13M9 12h6"/>'],['saved','Saved','<path d="M6.500 3.500h11v17L12 16.300 6.500 20.500z"/>'],['calm','Calm','<path d="M12 20c-5-2-8-5.500-8-10 3 0 6 1.500 8 5 2-3.500 5-5 8-5 0 4.500-3 8-8 10zM12 15c-2.500-3.500-2.500-7.500 0-11.500 2.500 4 2.500 8 0 11.500z"/>']];
 let tab='today';
-wireSaved(fetchSaved);
+// A saved post and its task share an id, so one post never makes two. Tasks the daily check made are known by their link.
+const postTask=r=>find('items','saved-'+r.id)||(r.link&&data.items.find(x=>x.link===r.link));
+wireSaved(fetchSaved,{find:postTask,tap:async r=>{
+  const t=postTask(r);if(t)return openSheet('items',t.id);
+  if(!ready.items){toast('Still loading. Try again in a moment.');return}
+  const id='saved-'+r.id;
+  try{await put('items',id,{title:r.pickTitle||r.title,kind:'task',date:'',time:'',done:false,repeat:'',note:r.summary||'',source:'saved',link:r.link||'',created:Date.now()});toast('Added to Someday',async()=>openSheet('items',id),'Pick a day')}catch{failed()}
+}});
 const go=name=>{
   if(!TABS.some(t=>t[0]===name))name='today';
   if(tab==='calm'&&name!=='calm'){careOpen=false;drawCare();stopBreath()}

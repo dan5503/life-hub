@@ -260,6 +260,7 @@ code{white-space:pre-line}.steps .mailrow{width:100%;margin:0}.help ol.steps{pad
 @media(max-width:480px){.begin .primary{flex:1 0 100%}.begin .plain{flex:1}}
 #saved .chips{margin:12px 0}#saved h2{margin-top:24px}#savedMore{margin-top:12px;width:100%}#savedList{margin-top:8px}
 #saved a{color:inherit;text-decoration:none}#saved .open small{display:block}
-.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}.picks .note{white-space:normal}.picks small{color:var(--main2)}.picks .note b{font-size:17px;margin:2px 0 4px}.picks .note:active,#saved a.open:active{opacity:.65}
+.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}.picks .note{white-space:normal}.picks small{color:var(--main2)}.picks .note b{font-size:17px;margin:2px 0 4px}.picks a:active,#saved a.open:active{opacity:.65}
 @media(min-width:720px){#savedMore{width:auto}}
 @media(max-width:340px){nav button{letter-spacing:-.03em}}
+.totask{flex:none;padding:0 10px;font-size:14px}.list .totask{align-self:center;margin:6px 0 6px 8px}.picks .note{display:grid;gap:12px;align-content:space-between}.picks a{display:block}.picks .totask{justify-self:start}

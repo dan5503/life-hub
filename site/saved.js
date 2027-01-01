@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const NAMES={instagram:'Instagram',facebook:'Facebook'},SKIP='Probably skip',STEP=60;
-let all=null,places=[],topic='All',from='',shown=STEP,load=null;
+let all=null,places=[],topic='All',from='',shown=STEP,load=null,tasks=null;
 const good=u=>/^https:\/\//.test(u||'');
 const month=ms=>ms?new Date(ms).toLocaleDateString('en-US',{month:'short',year:'numeric'}):'';
 const inPlace=()=>all.filter(r=>!from||r.source===from);
@@ -20,12 +20,21 @@ export const topicsOf=rows=>{
   const skip=rows.filter(r=>r.skip).length;
   return[['All',rows.length-skip],...[...n].sort((a,b)=>b[1]-a[1]),...(skip?[[SKIP,skip]]:[])];
 };
+const SAY={on:'✓ Task',off:'+ Task'};
+const taskButton=r=>{const t=tasks.find(r);return`<button class="plain totask" data-saved="task" data-v="${esc(r.id)}" aria-label="${t?'Open the task for':'Make a task from'} ${esc(r.pickTitle||r.title)}">${t?SAY.on:SAY.off}</button>`};
+/** Brings the task buttons in line after a task was added, changed or deleted, without drawing the list again. */
+export const markTasks=()=>{
+  for(const b of $('saved').querySelectorAll('.totask')){
+    const r=all.find(x=>x.id===b.dataset.v),t=r&&tasks.find(r),say=t?SAY.on:SAY.off;if(!r||b.textContent===say)continue;
+    b.textContent=say;b.setAttribute('aria-label',(t?'Open the task for ':'Make a task from ')+(r.pickTitle||r.title));
+  }
+};
 const list=()=>{
   const q=$('savedSearch').value,rows=pickRows(inPlace(),topic,q),mixed=topic==='All'||topic===SKIP;
   $('savedCount').textContent=rows.length?rows.length+(rows.length===1?' post':' posts'):'Nothing matches that search here.';
   $('savedList').innerHTML=rows.slice(0,shown).map(r=>{
     const inside=`<b dir="auto">${esc(r.title)}</b><small>${esc([r.by&&r.source==='instagram'?'@'+r.by.replace(/^@/,''):'',month(r.saved),mixed?r.topic:'',r.source==='instagram'?'':NAMES[r.source]||r.source].filter(Boolean).join(' · '))}</small>`;
-    return`<li>${good(r.link)?`<a class="open" href="${esc(r.link)}" target="_blank" rel="noopener">${inside}</a>`:`<span class="open">${inside}</span>`}</li>`}).join('');
+    return`<li>${good(r.link)?`<a class="open" href="${esc(r.link)}" target="_blank" rel="noopener">${inside}</a>`:`<span class="open">${inside}</span>`}${taskButton(r)}</li>`}).join('');
   $('savedList').hidden=!rows.length;$('savedMore').hidden=rows.length<=shown;
 };
 const chips=()=>{
@@ -39,7 +48,7 @@ const draw=()=>{
   if(!all.length){el.innerHTML='<p class="empty">Nothing here yet. Your saved Instagram and Facebook posts show up here once they are sorted.</p>';return}
   const picks=all.filter(r=>r.pick!=null&&good(r.link)).sort((a,b)=>a.pick-b.pick),skip=all.filter(r=>r.skip).length,old=$('savedSearch')?.value||'';
   el.innerHTML=`<p class="soft">${all.length-skip} worth a look, ${skip} probably skip.</p>
-    ${picks.length?`<h2>Start with these</h2><div class="picks">${picks.map(p=>`<a class="note" href="${esc(p.link)}" target="_blank" rel="noopener"><small>${esc(p.topic)}</small><b>${esc(p.pickTitle||p.title)}</b><span>${esc(p.summary)}</span></a>`).join('')}</div>`:''}
+    ${picks.length?`<h2>Start with these</h2><div class="picks">${picks.map(p=>`<div class="note"><a href="${esc(p.link)}" target="_blank" rel="noopener"><small>${esc(p.topic)}</small><b>${esc(p.pickTitle||p.title)}</b><span>${esc(p.summary)}</span></a>${taskButton(p)}</div>`).join('')}</div>`:''}
     <h2>Everything by topic</h2><input id="savedSearch" type="search" aria-label="Search your saved posts" placeholder="Search your saved posts" autocomplete="off" value="${esc(old)}">
     <div class="chips" id="savedFrom" hidden></div><div class="chips" id="savedTopics"></div>
     <p class="soft" id="savedCount" aria-live="polite"></p><ul class="list" id="savedList"></ul><button class="plain" id="savedMore" data-saved="more">Show more</button>
@@ -55,12 +64,14 @@ export const openSaved=async()=>{
     all=got;places=Object.keys(NAMES).filter(n=>all.some(r=>r.source===n));draw();
   }catch{if(!all)$('saved').innerHTML='<div class="empty"><p>Your saved posts didn\'t load. Check your connection.</p><button class="plain" data-saved="again" style="margin-top:12px">Try again</button></div>'}
 };
-export const wireSaved=from_=>{
-  load=from_;
+/** from_: gets the posts. tasks_: {find(post) gives its task if there is one, tap(post) makes or opens it} */
+export const wireSaved=(from_,tasks_)=>{
+  load=from_;tasks=tasks_;
   $('saved').addEventListener('input',e=>{if(e.target.id==='savedSearch'){shown=STEP;list()}});
   $('saved').addEventListener('click',e=>{
     const b=e.target.closest('[data-saved]');if(!b)return;const{saved:what,v}=b.dataset;
     if(what==='again')return openSaved();
+    if(what==='task'){const r=all.find(x=>x.id===v);return r&&tasks.tap(r)}
     if(what==='more'){shown+=100;return list()}
     if(what==='from')from=v;else topic=v;
     shown=STEP;chips();list();
