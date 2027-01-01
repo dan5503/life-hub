@@ -4,7 +4,8 @@ import {PARTS,carry,editMin,emomSec,liftText,stepText,toEdit} from './custom.js'
 import {dayEditor,weekEditor,wireEditor} from './editor.js';
 import {suggestToday,buildWorkout,getSplit,pickExercise,roundOf,liftHistory} from './routine.js';
 import {later,pickAll} from './tap.js';
-import {openDb,sb,callHub,callMail,callHealth,callPhone,HUB_URL} from './store.js';
+import {openSaved,wireSaved} from './saved.js';
+import {fetchSaved,openDb,sb,callHub,callMail,callHealth,callPhone,HUB_URL} from './store.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -264,11 +265,13 @@ const render=name=>DRAW[name]();
 const renderAll=()=>NAMES.forEach(n=>n==='settings'||render(n));
 
 /* ---------- tabs ---------- */
-const TABS=[['today','Today','<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/>'],['plan','Plan','<rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 2.800V6M16 2.800V6"/>'],['notes','Notes','<path d="M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 12.500h6M9 16h4"/>'],['move','Workouts','<path d="M3 12h2M19 12h2M6.500 7.500v9M17.500 7.500v9M9 5.500v13M15 5.500v13M9 12h6"/>'],['calm','Calm','<path d="M12 20c-5-2-8-5.500-8-10 3 0 6 1.500 8 5 2-3.500 5-5 8-5 0 4.500-3 8-8 10zM12 15c-2.500-3.500-2.500-7.500 0-11.500 2.500 4 2.500 8 0 11.500z"/>']];
+const TABS=[['today','Today','<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/>'],['plan','Plan','<rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 2.800V6M16 2.800V6"/>'],['notes','Notes','<path d="M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 12.500h6M9 16h4"/>'],['move','Workouts','<path d="M3 12h2M19 12h2M6.500 7.500v9M17.500 7.500v9M9 5.500v13M15 5.500v13M9 12h6"/>'],['saved','Saved','<path d="M6.500 3.500h11v17L12 16.300 6.500 20.500z"/>'],['calm','Calm','<path d="M12 20c-5-2-8-5.500-8-10 3 0 6 1.500 8 5 2-3.500 5-5 8-5 0 4.500-3 8-8 10zM12 15c-2.500-3.500-2.500-7.500 0-11.500 2.500 4 2.500 8 0 11.500z"/>']];
 let tab='today';
+wireSaved(fetchSaved);
 const go=name=>{
   if(!TABS.some(t=>t[0]===name))name='today';
   if(tab==='calm'&&name!=='calm'){careOpen=false;drawCare();stopBreath()}
+  if(name==='saved'&&me&&(tab!==name||!$('saved').innerHTML))openSaved();
   tab=name;
   for(const[k]of TABS)$('t-'+k).hidden=k!==name;
   $('tabs').innerHTML=TABS.map(([k,l,p])=>`<button data-tab="${k}" ${k===name?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${l}</button>`+(k==='notes'?'<button id="plus" aria-label="Add something"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>Add</span></button>':'')).join('');

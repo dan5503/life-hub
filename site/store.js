@@ -19,6 +19,15 @@ export const callHealth=(action,more)=>call('health',action,more);
 export const callPhone=(action,more)=>call('phone',action,more);
 
 const PAGE=1000;
+/** The sorted saved posts from other apps. Read when that tab opens, not with everything else. */
+export const fetchSaved=async()=>{
+  const rows=[];
+  for(let from=0;;from+=PAGE){
+    const {data,error}=await sb.from('saved').select('id,data').order('id').range(from,from+PAGE-1);
+    if(error)throw error;
+    rows.push(...data);if(data.length<PAGE)return rows.map(r=>({...r.data,id:r.id}));
+  }
+};
 /** Everything saved, kept in memory and refreshed whenever the app comes back into view. */
 export const openDb=(names,online)=>{
   const cache=Object.fromEntries(names.map(n=>[n,new Map()])),subs={};
